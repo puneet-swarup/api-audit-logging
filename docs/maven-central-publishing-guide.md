@@ -35,8 +35,9 @@ gpg --export-secret-keys --armor <key-id>
 
 Store the full output, including the begin/end lines, in `SIGNING_IN_MEMORY_KEY`.
 
-Secrets are scoped to a single repository. A key that already publishes another project under the
-same groupId does not carry over; add it again here. From a checkout of this repository:
+Secrets are scoped to a single repository, and GitHub treats them as write-only: no API returns a
+secret value, so a key that already publishes another project under the same groupId cannot be read
+back or copied across. The values have to be entered once, here. From a checkout of this repository:
 
 ```bash
 gh secret set MAVEN_CENTRAL_USERNAME      # paste the token username
@@ -48,6 +49,13 @@ gh secret set SIGNING_PASSWORD            # the key passphrase, or leave unset f
 
 Passing the key with `<` keeps the real newlines. Pasting an armored key into a single-line field can
 store literal `\n` sequences, which the signing plugin cannot read.
+
+The helper script does all five in one run, prompting for each value and never writing it to disk:
+
+```bash
+scripts/set-publish-secrets.sh                    # export the key from your local GnuPG keyring
+scripts/set-publish-secrets.sh ~/signing-key.asc  # or use an armored key file you already have
+```
 
 ## Troubleshooting
 

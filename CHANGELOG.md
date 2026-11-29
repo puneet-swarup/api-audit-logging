@@ -10,6 +10,9 @@
 - Added a *Check publishing secrets* preflight step to the Maven Central workflow so missing or
   malformed signing secrets fail in seconds with a named secret, plus a troubleshooting table in the
   publishing guide
+- Added `scripts/set-publish-secrets.sh`, which prompts for the Maven Central token and signing key
+  and sets all five Actions secrets in one run; the publishing guide now states that secret values
+  are write-only and cannot be copied between repositories
 - Refreshed the roadmap: WebFlux inbound capture and the shipped Testcontainers coverage moved to
   Delivered, and the remaining items were re-scoped
 
