@@ -5,6 +5,8 @@
 - Aligned every documented dependency version with the current release (4.0.0) across the README,
   the Deployment Guide, the Kafka/SIEM Consumer Guide, the Path-Based Auditing Guide, and the demo
   app README
+- Added the `api-audit-logging-bom` platform module, so consumers import one BOM and declare the
+  modules without a version; the README now documents the BOM for both Gradle and Maven
 - Refreshed the roadmap: WebFlux inbound capture and the shipped Testcontainers coverage moved to
   Delivered, and the remaining items were re-scoped
 

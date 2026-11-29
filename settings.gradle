@@ -11,6 +11,7 @@ include 'api-audit-logging-client-webclient'
 include 'api-audit-logging-client-resttemplate'
 include 'api-audit-logging-autoconfigure'
 include 'api-audit-logging-starter'
+include 'api-audit-logging-bom'
 
 include 'api-audit-demo-app'
 

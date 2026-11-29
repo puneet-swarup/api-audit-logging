@@ -28,11 +28,41 @@ records to the storage sink you choose.
 
 ## Modules
 
+### Bill of Materials
+
+Import the BOM once and every module below can then be declared without a version:
+
+```gradle
+dependencies {
+    implementation platform("io.github.puneet-swarup:api-audit-logging-bom:4.0.0")
+    implementation "io.github.puneet-swarup:api-audit-logging-starter"
+}
+```
+
+```xml
+<dependencyManagement>
+  <dependencies>
+    <dependency>
+      <groupId>io.github.puneet-swarup</groupId>
+      <artifactId>api-audit-logging-bom</artifactId>
+      <version>4.0.0</version>
+      <type>pom</type>
+      <scope>import</scope>
+    </dependency>
+  </dependencies>
+</dependencyManagement>
+```
+
+The snippets in this README therefore omit versions. The guides under `docs/` show explicit
+versions instead, for projects that prefer not to import a platform.
+
+### Starter
+
 Use the starter when you want the opinionated default setup:
 
 ```gradle
 dependencies {
-    implementation "io.github.puneet-swarup:api-audit-logging-starter:4.0.0"
+    implementation "io.github.puneet-swarup:api-audit-logging-starter"
 }
 ```
 
@@ -168,8 +198,8 @@ bean always takes precedence.
 JPA is the default storage in `api-audit-logging-starter`.
 
 ```gradle
-implementation "io.github.puneet-swarup:api-audit-logging-autoconfigure:4.0.0"
-implementation "io.github.puneet-swarup:api-audit-logging-storage-jpa:4.0.0"
+implementation "io.github.puneet-swarup:api-audit-logging-autoconfigure"
+implementation "io.github.puneet-swarup:api-audit-logging-storage-jpa"
 ```
 
 Enable the library migration path if you want Flyway to create the audit table:
@@ -207,8 +237,8 @@ copy the matching DDL into your own migration chain.
 Use JDBC when you want database-backed audit logs without JPA:
 
 ```gradle
-implementation "io.github.puneet-swarup:api-audit-logging-autoconfigure:4.0.0"
-implementation "io.github.puneet-swarup:api-audit-logging-storage-jdbc:4.0.0"
+implementation "io.github.puneet-swarup:api-audit-logging-autoconfigure"
+implementation "io.github.puneet-swarup:api-audit-logging-storage-jdbc"
 ```
 
 JDBC uses the same table shape as JPA and also supports the internal search endpoint.
@@ -227,8 +257,8 @@ audit:
 Use memory storage for demos, local experiments, and tests:
 
 ```gradle
-implementation "io.github.puneet-swarup:api-audit-logging-autoconfigure:4.0.0"
-implementation "io.github.puneet-swarup:api-audit-logging-storage-memory:4.0.0"
+implementation "io.github.puneet-swarup:api-audit-logging-autoconfigure"
+implementation "io.github.puneet-swarup:api-audit-logging-storage-memory"
 ```
 
 Records are lost when the application stops.
@@ -247,8 +277,8 @@ audit:
 Use Kafka when audit records should flow into a stream processor, SIEM, or central data platform:
 
 ```gradle
-implementation "io.github.puneet-swarup:api-audit-logging-autoconfigure:4.0.0"
-implementation "io.github.puneet-swarup:api-audit-logging-storage-kafka:4.0.0"
+implementation "io.github.puneet-swarup:api-audit-logging-autoconfigure"
+implementation "io.github.puneet-swarup:api-audit-logging-storage-kafka"
 ```
 
 Kafka is opt-in:
@@ -271,7 +301,7 @@ or provide your own `AuditLogSearchStore`.
 Use the JSON-lines sink for local development, containers, and lightweight SRE setups. Records are
 written as one JSON object per line, which is easy to tail and ship.
 
-    implementation "io.github.puneet-swarup:api-audit-logging-storage-file:4.0.0"
+    implementation "io.github.puneet-swarup:api-audit-logging-storage-file"
 
     audit:
       logging:
@@ -348,7 +378,7 @@ For reactive applications, add `api-audit-logging-webflux`. It registers a `WebF
 inbound requests using the same decision engine, policies, sampling, and metrics as the servlet path,
 so path-based rules work identically.
 
-    implementation "io.github.puneet-swarup:api-audit-logging-webflux:4.0.0"
+    implementation "io.github.puneet-swarup:api-audit-logging-webflux"
 
 The correlation ID is carried in the reactor `Context` and echoed on the response `X-Correlation-ID`
 header. As with the servlet filter, metadata is captured; reactive bodies are not consumed.
