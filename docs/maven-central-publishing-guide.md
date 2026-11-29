@@ -35,6 +35,32 @@ gpg --export-secret-keys --armor <key-id>
 
 Store the full output, including the begin/end lines, in `SIGNING_IN_MEMORY_KEY`.
 
+Secrets are scoped to a single repository. A key that already publishes another project under the
+same groupId does not carry over; add it again here. From a checkout of this repository:
+
+```bash
+gh secret set MAVEN_CENTRAL_USERNAME      # paste the token username
+gh secret set MAVEN_CENTRAL_PASSWORD      # paste the token password
+gh secret set SIGNING_IN_MEMORY_KEY < signing-key.asc
+gh secret set SIGNING_KEY_ID              # the 8 or 16 character key id, or leave unset
+gh secret set SIGNING_PASSWORD            # the key passphrase, or leave unset for a key without one
+```
+
+Passing the key with `<` keeps the real newlines. Pasting an armored key into a single-line field can
+store literal `\n` sequences, which the signing plugin cannot read.
+
+## Troubleshooting
+
+The workflow runs a *Check publishing secrets* step before the build, so a configuration problem
+fails in seconds with a named secret instead of surfacing later as a Gradle error.
+
+| Symptom | Cause |
+|---|---|
+| `Could not read PGP secret key` during `signMavenPublication` | `SIGNING_IN_MEMORY_KEY` is missing, empty, base64-encoded, or not an armored **private** key |
+| `SIGNING_IN_MEMORY_KEY contains literal \n sequences` | The key was pasted with escaped newlines instead of real ones |
+| `401` or `403` from the Central Portal during upload | The user token is expired or the namespace is not verified for this groupId |
+| Signature rejected on validation | The public key was not published to a keyserver, or `SIGNING_KEY_ID` names a different key |
+
 ## Local Validation
 
 Before publishing, run:

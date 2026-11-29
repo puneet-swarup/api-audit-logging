@@ -7,6 +7,9 @@
   app README
 - Added the `api-audit-logging-bom` platform module, so consumers import one BOM and declare the
   modules without a version; the README now documents the BOM for both Gradle and Maven
+- Added a *Check publishing secrets* preflight step to the Maven Central workflow so missing or
+  malformed signing secrets fail in seconds with a named secret, plus a troubleshooting table in the
+  publishing guide
 - Refreshed the roadmap: WebFlux inbound capture and the shipped Testcontainers coverage moved to
   Delivered, and the remaining items were re-scoped
 
