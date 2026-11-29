@@ -1,3 +1,13 @@
+### [Unreleased]
+
+- Fixed the unclosed YAML fence in the README payload-masking section; the `PayloadMasker` bean
+  example is now its own fenced Java block, so the surrounding prose renders correctly on GitHub
+- Aligned every documented dependency version with the current release (4.0.0) across the README,
+  the Deployment Guide, the Kafka/SIEM Consumer Guide, the Path-Based Auditing Guide, and the demo
+  app README
+- Refreshed the roadmap: WebFlux inbound capture and the shipped Testcontainers coverage moved to
+  Delivered, and the remaining items were re-scoped
+
 ### [4.0.0] - 2026-10-07
 
 - **BREAKING:** Introduced the framework-neutral `AuditRequest` abstraction. `AuditPolicy.decide(...)` and `AuditDecisionEngine.decide(...)` now take an `AuditRequest` instead of `jakarta.servlet.http.HttpServletRequest`. Custom policies must update their `decide` signature (servlet requests are wrapped via `ServletAuditRequest`). This decouples the policy SPI from the servlet API

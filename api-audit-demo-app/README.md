@@ -77,7 +77,7 @@ Supported filters: `correlationId`, `start`, `end`, `type`, `url`, `serviceName`
 
 1. Add the dependency.
 
-       implementation "io.github.puneet-swarup:api-audit-logging-starter:2.2.0"
+       implementation "io.github.puneet-swarup:api-audit-logging-starter:4.0.0"
 
 2. Choose your storage and, optionally, path-based auditing.
 
