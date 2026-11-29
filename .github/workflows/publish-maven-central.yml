@@ -24,6 +24,50 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
 
+      # Fail in seconds with a readable message instead of after a full build when the
+      # repository secrets are missing, empty, or not in the format the signing plugin expects.
+      - name: Check publishing secrets
+        env:
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          SIGNING_IN_MEMORY_KEY: ${{ secrets.SIGNING_IN_MEMORY_KEY }}
+          SIGNING_KEY_ID: ${{ secrets.SIGNING_KEY_ID }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          missing=0
+          for name in MAVEN_CENTRAL_USERNAME MAVEN_CENTRAL_PASSWORD SIGNING_IN_MEMORY_KEY; do
+            if [ -z "${!name-}" ]; then
+              echo "::error::$name is not set, or is empty, in this repository's Actions secrets."
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Add the missing secrets under Settings > Secrets and variables > Actions."
+            echo "See docs/maven-central-publishing-guide.md for the exact format of each value."
+            exit 1
+          fi
+          case "$SIGNING_IN_MEMORY_KEY" in
+            "-----BEGIN PGP PRIVATE KEY BLOCK-----"*)
+              echo "SIGNING_IN_MEMORY_KEY looks like an ASCII-armored private key."
+              ;;
+            *)
+              echo "::error::SIGNING_IN_MEMORY_KEY must be the ASCII-armored private key produced by"
+              echo "gpg --export-secret-keys --armor <key-id>, including the BEGIN/END lines."
+              echo "A base64 blob, a file path, or an armored *public* key will not work."
+              exit 1
+              ;;
+          esac
+          if printf '%s' "$SIGNING_IN_MEMORY_KEY" | grep -q '\\n'; then
+            echo "::error::SIGNING_IN_MEMORY_KEY contains literal \n sequences instead of real newlines."
+            exit 1
+          fi
+          if [ -z "${SIGNING_KEY_ID-}" ]; then
+            echo "::notice::SIGNING_KEY_ID is empty; the signing plugin will read the key id from the key."
+          fi
+          if [ -z "${SIGNING_PASSWORD-}" ]; then
+            echo "::notice::SIGNING_PASSWORD is empty; only valid if the signing key has no passphrase."
+          fi
+
       - name: Test
         run: ./gradlew test
 
