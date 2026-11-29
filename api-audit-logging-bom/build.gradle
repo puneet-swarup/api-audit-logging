@@ -1,0 +1,60 @@
+plugins {
+    id 'java-platform'
+    id 'com.vanniktech.maven.publish.base'
+}
+
+description = 'Bill of Materials for the API Audit Logging Spring Boot starter modules'
+
+// Consumers import this platform once and then declare the modules without a version.
+dependencies {
+    constraints {
+        api "io.github.puneet-swarup:api-audit-logging-core:${version}"
+        api "io.github.puneet-swarup:api-audit-logging-autoconfigure:${version}"
+        api "io.github.puneet-swarup:api-audit-logging-starter:${version}"
+        api "io.github.puneet-swarup:api-audit-logging-client-feign:${version}"
+        api "io.github.puneet-swarup:api-audit-logging-client-resttemplate:${version}"
+        api "io.github.puneet-swarup:api-audit-logging-client-webclient:${version}"
+        api "io.github.puneet-swarup:api-audit-logging-storage-jpa:${version}"
+        api "io.github.puneet-swarup:api-audit-logging-storage-jdbc:${version}"
+        api "io.github.puneet-swarup:api-audit-logging-storage-memory:${version}"
+        api "io.github.puneet-swarup:api-audit-logging-storage-kafka:${version}"
+        api "io.github.puneet-swarup:api-audit-logging-storage-file:${version}"
+        api "io.github.puneet-swarup:api-audit-logging-webflux:${version}"
+        api "io.github.puneet-swarup:api-audit-logging-test:${version}"
+    }
+}
+
+mavenPublishing {
+    configureBasedOnAppliedPlugins()
+    coordinates(project.group.toString(), project.name, project.version.toString())
+    pom {
+        name = project.name
+        description = 'Bill of Materials for the Spring Boot starter modules for inbound and outbound API audit logging'
+        inceptionYear = '2026'
+        url = 'https://github.com/puneet-swarup/api-audit-logging'
+        licenses {
+            license {
+                name = 'The Apache License, Version 2.0'
+                url = 'https://www.apache.org/licenses/LICENSE-2.0.txt'
+                distribution = 'repo'
+            }
+        }
+        developers {
+            developer {
+                id = 'puneet-swarup'
+                name = 'Puneet Swarup'
+                url = 'https://github.com/puneet-swarup'
+            }
+        }
+        scm {
+            url = 'https://github.com/puneet-swarup/api-audit-logging'
+            connection = 'scm:git:git://github.com/puneet-swarup/api-audit-logging.git'
+            developerConnection = 'scm:git:ssh://git@github.com/puneet-swarup/api-audit-logging.git'
+        }
+    }
+
+    if (project.findProperty('enableMavenCentral') == 'true') {
+        publishToMavenCentral()
+        signAllPublications()
+    }
+}
