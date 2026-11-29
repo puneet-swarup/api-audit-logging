@@ -15,20 +15,25 @@ and Kafka sinks. The items below are the next steps to make the project even str
 - Copy-safe record masking (`toBuilder`) and core dependency-direction guardrail.
 - A comprehensive `api-audit-logging-examples` cookbook module covering every option and feature.
 - Storage-agnostic retention SPI, Kafka dead-letter/retry, and GraalVM native-image hints.
+- Reactive inbound capture for WebFlux applications through a `WebFilter` that reuses the same
+  decision engine, policies, sampling, and metrics as the servlet path (4.0.0).
+- Testcontainers integration tests for the PostgreSQL and MySQL migration paths and a Kafka producer
+  round-trip, plus a test-support module (`@EnableAuditLoggingTest`) for host applications.
 
 ## Near Term
 
-- Add Testcontainers coverage for PostgreSQL, MySQL/MariaDB, SQL Server, and Oracle-compatible
+- Extend the Testcontainers coverage from PostgreSQL and MySQL to SQL Server and Oracle-compatible
   schema behavior.
-- Add Kafka integration tests with an embedded broker or Testcontainers Kafka.
-- Add a WebFlux inbound `WebFilter` for applications that do not run on Spring MVC.
-- Expand WebClient capture once body replay can be handled safely without surprising reactive
-  applications.
+- Expand WebClient capture once request-body replay can be handled safely without surprising
+  reactive applications.
+- Normalise the remaining indented code blocks in the README to fenced blocks so every snippet
+  renders consistently on GitHub and in IDE previews.
 
 ## Production Hardening
 
-- Add CI matrix jobs for Java 21, supported Spring Boot versions, and the main storage profiles.
-- Publish starter and module artifacts with complete Maven Central metadata.
+- Add CI matrix jobs across supported Spring Boot versions and the main storage profiles.
+- Publish the 4.0.0 artifacts to Maven Central so the documented dependency coordinates resolve,
+  and add a `-bom` module so consumers stop pinning versions per artifact.
 
 ## Contribution Notes
 

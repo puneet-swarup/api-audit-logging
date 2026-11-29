@@ -45,7 +45,7 @@ If you add the starter and change nothing, you get:
 So the minimal "it just works" setup is: **add the starter, provide a database, done.**
 
     dependencies {
-        implementation "io.github.puneet-swarup:api-audit-logging-starter:2.2.0"
+        implementation "io.github.puneet-swarup:api-audit-logging-starter:4.0.0"
     }
 
 with a reachable DataSource. That is enough for JPA-backed annotation auditing.
@@ -60,7 +60,7 @@ at build time; there is no external folder to place files in.
 **Step 1 — add the dependency.**
 
     dependencies {
-        implementation "io.github.puneet-swarup:api-audit-logging-starter:2.2.0"
+        implementation "io.github.puneet-swarup:api-audit-logging-starter:4.0.0"
     }
 
 **Step 2 — build.**
@@ -74,8 +74,8 @@ dependency (including the audit JARs) go under `BOOT-INF/lib/`.
 
     jar tf build/libs/<service>.jar | findstr audit
 
-You should see `BOOT-INF/lib/api-audit-logging-core-2.2.0.jar` and
-`BOOT-INF/lib/api-audit-logging-autoconfigure-2.2.0.jar` among others.
+You should see `BOOT-INF/lib/api-audit-logging-core-4.0.0.jar` and
+`BOOT-INF/lib/api-audit-logging-autoconfigure-4.0.0.jar` among others.
 
 **Step 4 — run.**
 
@@ -101,7 +101,7 @@ In `build.gradle`, apply the `war` plugin and mark the embedded container as pro
     }
 
     dependencies {
-        implementation "io.github.puneet-swarup:api-audit-logging-starter:2.2.0"
+        implementation "io.github.puneet-swarup:api-audit-logging-starter:4.0.0"
         providedRuntime 'org.springframework.boot:spring-boot-starter-tomcat'
     }
 
@@ -120,8 +120,8 @@ capture (Feign, RestTemplate, RestClient, WebClient) and manual record publishin
 HTTP requests to filter.
 
     dependencies {
-        implementation "io.github.puneet-swarup:api-audit-logging-autoconfigure:2.2.0"
-        implementation "io.github.puneet-swarup:api-audit-logging-storage-jpa:2.2.0"
+        implementation "io.github.puneet-swarup:api-audit-logging-autoconfigure:4.0.0"
+        implementation "io.github.puneet-swarup:api-audit-logging-storage-jpa:4.0.0"
         // plus whichever client module you use, e.g. client-resttemplate
     }
 
@@ -172,10 +172,10 @@ If you do not want all of that (for example you do not use Feign and do not want
 on the modules you need directly:
 
     dependencies {
-        implementation "io.github.puneet-swarup:api-audit-logging-autoconfigure:2.2.0"
-        implementation "io.github.puneet-swarup:api-audit-logging-storage-jpa:2.2.0"
+        implementation "io.github.puneet-swarup:api-audit-logging-autoconfigure:4.0.0"
+        implementation "io.github.puneet-swarup:api-audit-logging-storage-jpa:4.0.0"
         // add only the clients you use:
-        // implementation "io.github.puneet-swarup:api-audit-logging-client-resttemplate:2.2.0"
+        // implementation "io.github.puneet-swarup:api-audit-logging-client-resttemplate:4.0.0"
     }
 
 Module reference:
@@ -230,8 +230,8 @@ without a database.
 ### Kafka (streaming sink)
 
     dependencies {
-        implementation "io.github.puneet-swarup:api-audit-logging-autoconfigure:2.2.0"
-        implementation "io.github.puneet-swarup:api-audit-logging-storage-kafka:2.2.0"
+        implementation "io.github.puneet-swarup:api-audit-logging-autoconfigure:4.0.0"
+        implementation "io.github.puneet-swarup:api-audit-logging-storage-kafka:4.0.0"
     }
 
     audit:

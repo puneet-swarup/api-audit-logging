@@ -25,8 +25,8 @@ Add the Kafka storage module:
 
 ```gradle
 dependencies {
-    implementation "io.github.puneet-swarup:api-audit-logging-autoconfigure:2.2.0"
-    implementation "io.github.puneet-swarup:api-audit-logging-storage-kafka:2.2.0"
+    implementation "io.github.puneet-swarup:api-audit-logging-autoconfigure:4.0.0"
+    implementation "io.github.puneet-swarup:api-audit-logging-storage-kafka:4.0.0"
 }
 ```
 

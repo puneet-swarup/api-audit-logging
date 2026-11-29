@@ -28,7 +28,7 @@ Path-based auditing moves the decision from code into configuration. The capture
 
 Step 1. Add the library dependency.
 
-    implementation "io.github.puneet-swarup:api-audit-logging-starter:2.2.0"
+    implementation "io.github.puneet-swarup:api-audit-logging-starter:4.0.0"
 
 Step 2. Enable path-based auditing and declare rules.
 
