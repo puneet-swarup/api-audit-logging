@@ -103,38 +103,27 @@ jobs:
 
           expected="$(printf '%s' "${SIGNING_KEY_ID-}" | tr 'a-f' 'A-F')"
           if [ -n "$expected" ]; then
-            # Gradle's signing plugin resolves a key by the 8 character short id. A 16 character
-            # long id or a 40 character fingerprint is accepted here but fails later in
-            # signMavenPublication with "Could not read PGP secret key", so reject it now.
+            # The workflow no longer passes the key id to Gradle, because Gradle resolves only the
+            # 8-character short id. Report the stored value for information, without failing.
             case "${#expected}" in
               8)
+                if gpg --list-secret-keys --with-colons \
+                     | awk -F: -v want="$expected" '/^[su]/ && substr($5, length($5) - 7) == want { found = 1 } END { exit(found ? 0 : 1) }'; then
+                  echo "key id: SIGNING_KEY_ID ($expected) resolves to a key in the block"
+                else
+                  echo "::notice::SIGNING_KEY_ID ($expected) matches no key in the block, but it is not passed to Gradle, so signing is unaffected"
+                fi
                 ;;
               16)
-                echo "::error::SIGNING_KEY_ID ($expected) is a 16-character long key id. Gradle's signing plugin"
-                echo "cannot resolve it and fails with 'Could not read PGP secret key'. Use the 8-character"
-                echo "short id (the last 8 characters: ${expected: -8}), or delete the SIGNING_KEY_ID secret"
-                echo "entirely so the plugin uses the only key in the block."
-                exit 1
+                echo "::notice::SIGNING_KEY_ID ($expected) is a 16-character long id, which Gradle cannot resolve. It is not passed to Gradle by this workflow, so it is unused; the short id would be ${expected: -8}"
                 ;;
               40)
-                echo "::error::SIGNING_KEY_ID ($expected) is a fingerprint. Use the 8-character short id"
-                echo "(the last 8 characters: ${expected: -8}), or delete the SIGNING_KEY_ID secret."
-                exit 1
+                echo "::notice::SIGNING_KEY_ID ($expected) is a fingerprint, which Gradle cannot resolve. It is not passed to Gradle by this workflow, so it is unused; the short id would be ${expected: -8}"
                 ;;
               *)
-                echo "::error::SIGNING_KEY_ID ($expected) is not 8 hexadecimal characters. Use the 8-character"
-                echo "short id, or delete the SIGNING_KEY_ID secret so the plugin uses the only key in the block."
-                exit 1
+                echo "::notice::SIGNING_KEY_ID ($expected) is not 8 hexadecimal characters and is not passed to Gradle by this workflow, so it is unused"
                 ;;
             esac
-            # gpg prints the 16-character long id; compare the last 8 characters against the short id.
-            if gpg --list-secret-keys --with-colons \
-                 | awk -F: -v want="$expected" '/^[su]/ && substr($5, length($5) - 7) == want { found = 1 } END { exit(found ? 0 : 1) }'; then
-              echo "key id: SIGNING_KEY_ID ($expected) resolves to a key in the block"
-            else
-              echo "::error::SIGNING_KEY_ID ($expected) does not match any key in SIGNING_IN_MEMORY_KEY"
-              exit 1
-            fi
           fi
 
           if gpg --list-packets "$key_file" 2>/dev/null | grep -qiE 'protect algo|iter\+salt'; then
@@ -169,5 +158,7 @@ jobs:
           ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
           ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
           ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_IN_MEMORY_KEY }}
-          ORG_GRADLE_PROJECT_signingInMemoryKeyId: ${{ secrets.SIGNING_KEY_ID }}
+          # Deliberately not passing signingInMemoryKeyId: Gradle's signing plugin resolves the key
+          # by the 8-character short id only, and a 16-character long id fails with the misleading
+          # "Could not read PGP secret key". With one key in the block, omitting the id is correct.
           ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_PASSWORD }}
