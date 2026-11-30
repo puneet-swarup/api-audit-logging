@@ -16,6 +16,9 @@
 - Added an *Inspect signing key* step to the Maven Central workflow: it reports armor completeness,
   line endings, the key id match and whether the key is passphrase-protected, and probes signing with
   the configured passphrase, all without printing key material
+- Fixed the signing key diagnostics to reject a 16-character long key id or a 40-character
+  fingerprint in `SIGNING_KEY_ID` up front: Gradle's signing plugin only resolves the 8-character
+  short id and otherwise fails with the misleading `Could not read PGP secret key`
 - Refreshed the roadmap: WebFlux inbound capture and the shipped Testcontainers coverage moved to
   Delivered, and the remaining items were re-scoped
 

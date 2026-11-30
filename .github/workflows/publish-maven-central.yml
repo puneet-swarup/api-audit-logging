@@ -103,10 +103,36 @@ jobs:
 
           expected="$(printf '%s' "${SIGNING_KEY_ID-}" | tr 'a-f' 'A-F')"
           if [ -n "$expected" ]; then
-            if gpg --list-secret-keys --with-colons | awk -F: '/^sec/{print $5}' | grep -qx "$expected"; then
-              echo "key id: SIGNING_KEY_ID ($expected) matches the primary key in the block"
+            # Gradle's signing plugin resolves a key by the 8 character short id. A 16 character
+            # long id or a 40 character fingerprint is accepted here but fails later in
+            # signMavenPublication with "Could not read PGP secret key", so reject it now.
+            case "${#expected}" in
+              8)
+                ;;
+              16)
+                echo "::error::SIGNING_KEY_ID ($expected) is a 16-character long key id. Gradle's signing plugin"
+                echo "cannot resolve it and fails with 'Could not read PGP secret key'. Use the 8-character"
+                echo "short id (the last 8 characters: ${expected: -8}), or delete the SIGNING_KEY_ID secret"
+                echo "entirely so the plugin uses the only key in the block."
+                exit 1
+                ;;
+              40)
+                echo "::error::SIGNING_KEY_ID ($expected) is a fingerprint. Use the 8-character short id"
+                echo "(the last 8 characters: ${expected: -8}), or delete the SIGNING_KEY_ID secret."
+                exit 1
+                ;;
+              *)
+                echo "::error::SIGNING_KEY_ID ($expected) is not 8 hexadecimal characters. Use the 8-character"
+                echo "short id, or delete the SIGNING_KEY_ID secret so the plugin uses the only key in the block."
+                exit 1
+                ;;
+            esac
+            # gpg prints the 16-character long id; compare the last 8 characters against the short id.
+            if gpg --list-secret-keys --with-colons \
+                 | awk -F: -v want="$expected" '/^[su]/ && substr($5, length($5) - 7) == want { found = 1 } END { exit(found ? 0 : 1) }'; then
+              echo "key id: SIGNING_KEY_ID ($expected) resolves to a key in the block"
             else
-              echo "::error::SIGNING_KEY_ID ($expected) does not match the primary key in SIGNING_IN_MEMORY_KEY"
+              echo "::error::SIGNING_KEY_ID ($expected) does not match any key in SIGNING_IN_MEMORY_KEY"
               exit 1
             fi
           fi

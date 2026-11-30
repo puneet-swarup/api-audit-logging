@@ -24,7 +24,7 @@ match.
 | `MAVEN_CENTRAL_USERNAME` | Maven Central Portal user token username |
 | `MAVEN_CENTRAL_PASSWORD` | Maven Central Portal user token password |
 | `SIGNING_IN_MEMORY_KEY` | ASCII-armored private GPG key |
-| `SIGNING_KEY_ID` | Optional GPG key id |
+| `SIGNING_KEY_ID` | Optional **8-character** short GPG key id |
 | `SIGNING_PASSWORD` | GPG private key password |
 
 Export the signing key with:
@@ -47,6 +47,15 @@ gh secret set SIGNING_KEY_ID              # the 8 or 16 character key id, or lea
 gh secret set SIGNING_PASSWORD            # the key passphrase, or leave unset for a key without one
 ```
 
+Use the 8-character short key id, which is the last 8 hexadecimal characters of the long id. A
+16-character long id or a 40-character fingerprint is accepted by GitHub but rejected by Gradle's
+signing plugin, which reports the misleading `Could not read PGP secret key`. Leaving the secret
+unset is also valid and lets the plugin use the only key in the block:
+
+```bash
+gpg --list-secret-keys --keyid-format=long   # sec   ed25519/B992CBF27219EADB -> short id 7219EADB
+```
+
 Passing the key with `<` keeps the real newlines. Pasting an armored key into a single-line field can
 store literal `\n` sequences, which the signing plugin cannot read.
 
@@ -64,7 +73,7 @@ fails in seconds with a named secret instead of surfacing later as a Gradle erro
 
 | Symptom | Cause |
 |---|---|
-| `Could not read PGP secret key` during `signMavenPublication` | `SIGNING_IN_MEMORY_KEY` is missing, empty, base64-encoded, or not an armored **private** key |
+| `Could not read PGP secret key` during `signMavenPublication` | `SIGNING_IN_MEMORY_KEY` is missing, empty, base64-encoded, or not an armored **private** key — or `SIGNING_KEY_ID` is a 16-character long id or a fingerprint instead of the 8-character short id |
 | `SIGNING_IN_MEMORY_KEY contains literal \n sequences` | The key was pasted with escaped newlines instead of real ones |
 | `401` or `403` from the Central Portal during upload | The user token is expired or the namespace is not verified for this groupId |
 | Signature rejected on validation | The public key was not published to a keyserver, or `SIGNING_KEY_ID` names a different key |
