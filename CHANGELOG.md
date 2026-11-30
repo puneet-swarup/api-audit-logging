@@ -13,6 +13,9 @@
 - Added `scripts/set-publish-secrets.sh`, which prompts for the Maven Central token and signing key
   and sets all five Actions secrets in one run; the publishing guide now states that secret values
   are write-only and cannot be copied between repositories
+- Added an *Inspect signing key* step to the Maven Central workflow: it reports armor completeness,
+  line endings, the key id match and whether the key is passphrase-protected, and probes signing with
+  the configured passphrase, all without printing key material
 - Refreshed the roadmap: WebFlux inbound capture and the shipped Testcontainers coverage moved to
   Delivered, and the remaining items were re-scoped
 

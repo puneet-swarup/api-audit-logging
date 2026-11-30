@@ -68,6 +68,72 @@ jobs:
             echo "::notice::SIGNING_PASSWORD is empty; only valid if the signing key has no passphrase."
           fi
 
+      # Reports why Gradle cannot read the key, without printing any key material: armor
+      # completeness, key id match, and whether the key is passphrase-protected. Only public
+      # metadata (key ids, protection status) reaches the log.
+      - name: Inspect signing key (metadata only)
+        env:
+          SIGNING_IN_MEMORY_KEY: ${{ secrets.SIGNING_IN_MEMORY_KEY }}
+          SIGNING_KEY_ID: ${{ secrets.SIGNING_KEY_ID }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          key_file="$(mktemp)"
+          trap 'rm -f "$key_file" /tmp/msg.txt /tmp/msg.asc' EXIT
+          printf '%s\n' "$SIGNING_IN_MEMORY_KEY" > "$key_file"
+
+          echo "stored key size: $(wc -c < "$key_file") bytes"
+
+          if grep -q -- "-----END PGP PRIVATE KEY BLOCK-----" "$key_file"; then
+            echo "armor: BEGIN and END lines both present"
+          else
+            echo "::error::the stored key is missing its END line, so it was truncated when pasted"
+            exit 1
+          fi
+
+          if grep -q $'\r' "$key_file"; then
+            echo "line endings: CRLF (normally tolerated, noted for reference)"
+          else
+            echo "line endings: LF"
+          fi
+
+          gpg --batch --import "$key_file" 2>&1 | sed 's/^/  gpg: /'
+
+          echo "secret keys in the stored block:"
+          gpg --list-secret-keys --with-colons | awk -F: '/^sec/{print "  primary key id: " $5}'
+
+          expected="$(printf '%s' "${SIGNING_KEY_ID-}" | tr 'a-f' 'A-F')"
+          if [ -n "$expected" ]; then
+            if gpg --list-secret-keys --with-colons | awk -F: '/^sec/{print $5}' | grep -qx "$expected"; then
+              echo "key id: SIGNING_KEY_ID ($expected) matches the primary key in the block"
+            else
+              echo "::error::SIGNING_KEY_ID ($expected) does not match the primary key in SIGNING_IN_MEMORY_KEY"
+              exit 1
+            fi
+          fi
+
+          if gpg --list-packets "$key_file" 2>/dev/null | grep -qiE 'protect algo|iter\+salt'; then
+            echo "protection: the key IS passphrase-protected, so SIGNING_PASSWORD must match it"
+            if [ -z "${SIGNING_PASSWORD-}" ]; then
+              echo "::error::SIGNING_PASSWORD is empty but the key is protected; signing will fail"
+              exit 1
+            fi
+            echo "probe signing with the configured passphrase:"
+            echo probe > /tmp/msg.txt
+            if gpg --batch --yes --pinentry-mode loopback --passphrase "$SIGNING_PASSWORD" \
+                 --sign --armor -o /tmp/msg.asc /tmp/msg.txt 2>/dev/null; then
+              echo "  signing probe: OK, the passphrase is correct"
+            else
+              echo "::error::the signing probe failed, so SIGNING_PASSWORD does not match this key"
+              exit 1
+            fi
+          else
+            echo "protection: the key is NOT passphrase-protected, so SIGNING_PASSWORD must be empty"
+            if [ -n "${SIGNING_PASSWORD-}" ]; then
+              echo "::error::SIGNING_PASSWORD is set but the key has no passphrase; a non-empty passphrase makes Gradle fail to read the key"
+              exit 1
+            fi
+          fi
+
       - name: Test
         run: ./gradlew test
 
