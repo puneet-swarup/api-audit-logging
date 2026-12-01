@@ -4,6 +4,8 @@ name: Publish to GitHub Packages
 on:
   release:
     types: [published]
+  # Manual trigger, so the GitHub Packages path can be tested without cutting a release.
+  workflow_dispatch:
 
 jobs:
   publish:
