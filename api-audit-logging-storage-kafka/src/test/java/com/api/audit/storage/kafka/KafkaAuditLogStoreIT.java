@@ -20,7 +20,7 @@ import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.serializer.JsonSerializer;
 import org.testcontainers.DockerClientFactory;
-import org.testcontainers.containers.KafkaContainer;
+import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
@@ -47,7 +47,7 @@ class KafkaAuditLogStoreIT {
   @Test
   void publishesRecordKeyedByCorrelationId() {
     try (KafkaContainer kafka =
-        new KafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:7.6.1"))) {
+        new KafkaContainer(DockerImageName.parse("apache/kafka-native:3.8.0"))) {
       kafka.start();
       String topic = "api-audit-logs-it";
 
