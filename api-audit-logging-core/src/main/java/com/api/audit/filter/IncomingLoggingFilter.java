@@ -92,7 +92,7 @@ public class IncomingLoggingFilter extends OncePerRequestFilter {
 
   @Override
   protected boolean shouldNotFilter(HttpServletRequest request) {
-    String path = request.getRequestURI();
+    String path = pathWithinApplication(request);
     return isExcluded(path) || !isIncluded(path);
   }
 
@@ -101,7 +101,7 @@ public class IncomingLoggingFilter extends OncePerRequestFilter {
       HttpServletRequest req, HttpServletResponse res, FilterChain chain)
       throws ServletException, IOException {
 
-    String path = req.getRequestURI();
+    String path = pathWithinApplication(req);
     AuditDecision decision = decisionEngine.decide(new ServletAuditRequest(req), path);
     boolean annotationMayApply = properties.getPolicies().getAnnotation().isEnabled();
 
@@ -114,6 +114,7 @@ public class IncomingLoggingFilter extends OncePerRequestFilter {
     HttpServletRequest reqToUse = prepareRequestWrapper(req, decision.getCaptureMode());
     ContentCachingResponseWrapper resWrap = new ContentCachingResponseWrapper(res);
 
+    String previousCorrelationId = MDC.get(CorrelationContext.CORRELATION_ID_HEADER);
     initializeMdc(req);
     long startTime = System.currentTimeMillis();
     Exception failure = null;
@@ -131,7 +132,49 @@ public class IncomingLoggingFilter extends OncePerRequestFilter {
         processAuditCapture(reqToUse, req, resWrap, startTime, failure, finalDecision);
       }
       resWrap.copyBodyToResponse();
-      MDC.clear();
+      restoreMdc(previousCorrelationId);
+    }
+  }
+
+  /**
+   * Returns the request path with the servlet context path removed.
+   *
+   * <p>{@link HttpServletRequest#getRequestURI()} includes the context path, so an application
+   * deployed under one (for example a WAR at {@code /orders}) would report {@code
+   * /orders/api/v1/payments} and never match a rule written as {@code /api/**}. Stripping the
+   * context path makes inclusion, exclusion and path-based rules behave identically whether the
+   * application runs at the root or under a context path.
+   *
+   * @param request the current request
+   * @return the path relative to the application, never {@code null}
+   */
+  static String pathWithinApplication(HttpServletRequest request) {
+    String uri = request.getRequestURI();
+    if (uri == null) {
+      return "";
+    }
+    String contextPath = request.getContextPath();
+    if (contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath)) {
+      String stripped = uri.substring(contextPath.length());
+      return stripped.isEmpty() ? "/" : stripped;
+    }
+    return uri;
+  }
+
+  /**
+   * Restores the MDC to the state it had before this filter ran.
+   *
+   * <p>Only the correlation ID key is touched. Clearing the whole MDC would discard entries the
+   * host application put there (trace ids, tenant, user), which this filter has no right to remove.
+   *
+   * @param previousCorrelationId the correlation ID value present before the filter, or {@code
+   *     null} when there was none
+   */
+  private static void restoreMdc(String previousCorrelationId) {
+    if (previousCorrelationId == null) {
+      MDC.remove(CorrelationContext.CORRELATION_ID_HEADER);
+    } else {
+      MDC.put(CorrelationContext.CORRELATION_ID_HEADER, previousCorrelationId);
     }
   }
 

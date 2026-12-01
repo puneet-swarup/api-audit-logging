@@ -50,6 +50,34 @@ class AuditLogSecurityFilterTest {
   }
 
   @Test
+  @DisplayName("GIVEN a context path WHEN the protected endpoint is requested THEN the key check applies")
+  void contextPathIsStrippedBeforeMatching() throws Exception {
+    properties.getInternal().setApiKey(null);
+    MockHttpServletRequest req = new MockHttpServletRequest("GET", "/orders/internal/audit-logs");
+    req.setContextPath("/orders");
+    MockHttpServletResponse res = new MockHttpServletResponse();
+
+    filter.doFilterInternal(req, res, chain);
+
+    assertThat(res.getStatus()).isEqualTo(403);
+    verifyNoInteractions(chain);
+  }
+
+  @Test
+  @DisplayName("GIVEN a context path and a valid key WHEN requested THEN the chain is reached")
+  void contextPathWithValidKey_passesThrough() throws Exception {
+    properties.getInternal().setApiKey("secret");
+    MockHttpServletRequest req = new MockHttpServletRequest("GET", "/orders/internal/audit-logs");
+    req.setContextPath("/orders");
+    req.addHeader(AuditLogSecurityFilter.API_KEY_HEADER, "secret");
+    MockHttpServletResponse res = new MockHttpServletResponse();
+
+    filter.doFilterInternal(req, res, chain);
+
+    verify(chain).doFilter(req, res);
+  }
+
+  @Test
   @DisplayName("Audit path blocked with 403 when API key is blank")
   void auditPath_blankKeyConfigured_returns403() throws Exception {
     properties.getInternal().setApiKey("   ");

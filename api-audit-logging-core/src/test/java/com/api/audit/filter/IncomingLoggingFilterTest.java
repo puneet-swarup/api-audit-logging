@@ -198,6 +198,58 @@ class IncomingLoggingFilterTest {
   }
 
   @Test
+  @DisplayName("GIVEN a context path WHEN an excluded path is requested THEN audit capture is skipped")
+  void excludedPathMatchesUnderContextPath() throws ServletException, IOException {
+    AuditLoggingProperties properties = new AuditLoggingProperties();
+    properties.getCapture().getExcludedPaths().add("/actuator/**");
+    filter = buildFilter(properties);
+    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/orders/actuator/health");
+    request.setContextPath("/orders");
+    request.setAttribute("AUDIT_LOG_ENABLED", true);
+    MockHttpServletResponse response = new MockHttpServletResponse();
+
+    filter.doFilter(request, response, chain);
+
+    verify(chain).doFilter(request, response);
+    verify(publisher, never()).publishEvent(any(ApiLogEvent.class));
+  }
+
+  @Test
+  @DisplayName(
+      "GIVEN a context path WHEN an included path is requested THEN audit capture still runs")
+  void includedPathMatchesUnderContextPath() throws ServletException, IOException {
+    AuditLoggingProperties properties = new AuditLoggingProperties();
+    properties
+        .getCapture()
+        .setIncludedPaths(new java.util.ArrayList<>(java.util.List.of("/api/**")));
+    filter = buildFilter(properties);
+    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/orders/api/v1/hello");
+    request.setContextPath("/orders");
+    request.setAttribute("AUDIT_LOG_ENABLED", true);
+    MockHttpServletResponse response = new MockHttpServletResponse();
+
+    filter.doFilter(request, response, chain);
+
+    verify(publisher).publishEvent(any(ApiLogEvent.class));
+  }
+
+  @Test
+  @DisplayName("GIVEN host MDC entries WHEN an audited request completes THEN only the CID is removed")
+  void hostMdcEntriesSurviveTheFilter() throws ServletException, IOException {
+    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/hello");
+    request.setAttribute("AUDIT_LOG_ENABLED", true);
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    MDC.put("tenantId", "acme");
+    MDC.put(CorrelationContext.CORRELATION_ID_HEADER, "upstream-cid");
+
+    filter.doFilter(request, response, chain);
+
+    org.junit.jupiter.api.Assertions.assertEquals("acme", MDC.get("tenantId"));
+    org.junit.jupiter.api.Assertions.assertEquals(
+        "upstream-cid", MDC.get(CorrelationContext.CORRELATION_ID_HEADER));
+  }
+
+  @Test
   @DisplayName(
       "GIVEN path is outside include list WHEN filter runs THEN request passes without audit capture")
   void nonIncludedPathSkipsInboundAuditCapture() throws ServletException, IOException {

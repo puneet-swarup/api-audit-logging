@@ -21,6 +21,15 @@
   short id and otherwise fails with the misleading `Could not read PGP secret key`
 - Declared `pluginManagement` repositories in `settings.gradle` with Maven Central as a fallback, so a
   Plugin Portal hiccup no longer fails the build at configuration time
+- Fixed a fail-open on the internal audit endpoint for applications deployed under a servlet context
+  path: `AuditLogSecurityFilter` compared `getRequestURI()` (which includes the context path) against
+  `/internal/audit-logs`, so a WAR at `/orders` served `/orders/internal/audit-logs` without any key
+  check. Paths are now compared relative to the application
+- Fixed the same context-path mismatch in `IncomingLoggingFilter`, where `included-paths`,
+  `excluded-paths` and path-based rules such as `/api/**` silently stopped matching under a context path
+- Fixed `IncomingLoggingFilter` calling `MDC.clear()` on completion, which discarded MDC entries the
+  host application had set (trace ids, tenant, user); only the correlation ID key is now restored to
+  its previous value
 - Refreshed the roadmap: WebFlux inbound capture and the shipped Testcontainers coverage moved to
   Delivered, and the remaining items were re-scoped
 
