@@ -22,7 +22,7 @@ jobs:
           distribution: 'temurin'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       # Fail in seconds with a readable message instead of after a full build when the
       # repository secrets are missing, empty, or not in the format the signing plugin expects.

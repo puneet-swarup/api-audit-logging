@@ -37,7 +37,7 @@
   groupId before the build and that the version is not already published, catching the failures that
   otherwise appear only as a `FAILED` deployment after a full build
 - Updated the workflows to `actions/checkout@v5`, `actions/setup-java@v5` and
-  `gradle/actions/setup-gradle@v4`, clearing the Node 20 deprecation, the `setup-java` deprecation and
+  `gradle/actions/setup-gradle@v6`, clearing the Node 20 deprecation, the `setup-java` deprecation and
   the `punycode` warnings, and moving to the newer Gradle cache layout
 - Replaced the deprecated `ClientResponse.from(...)` with the instance-based `mutate()` in
   `WebClientAuditFilter`, and the deprecated `org.testcontainers.containers.KafkaContainer` with
