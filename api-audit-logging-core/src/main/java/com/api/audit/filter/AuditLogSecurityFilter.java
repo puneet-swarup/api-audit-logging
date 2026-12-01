@@ -47,7 +47,7 @@ public class AuditLogSecurityFilter extends OncePerRequestFilter {
     // Only apply the security check to the internal audit endpoint. The match must be exact or a
     // child path (e.g. /internal/audit-logs/42), never a prefix, so a lookalike path such as
     // /internal/audit-logs-evil is not accidentally treated as protected.
-    if (!isProtectedPath(request.getRequestURI())) {
+    if (!isProtectedPath(pathWithinApplication(request))) {
       chain.doFilter(request, response);
       return;
     }
@@ -75,6 +75,30 @@ public class AuditLogSecurityFilter extends OncePerRequestFilter {
     }
 
     chain.doFilter(request, response);
+  }
+
+  /**
+   * Returns the request path with the servlet context path removed.
+   *
+   * <p>{@link HttpServletRequest#getRequestURI()} includes the context path, so an application
+   * deployed under one (for example a WAR at {@code /orders}) reports {@code
+   * /orders/internal/audit-logs}. Without stripping the context path the protected path would not
+   * match and the endpoint would be served without any key check.
+   *
+   * @param request the current request
+   * @return the path relative to the application, never {@code null}
+   */
+  static String pathWithinApplication(HttpServletRequest request) {
+    String uri = request.getRequestURI();
+    if (uri == null) {
+      return "";
+    }
+    String contextPath = request.getContextPath();
+    if (contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath)) {
+      String stripped = uri.substring(contextPath.length());
+      return stripped.isEmpty() ? "/" : stripped;
+    }
+    return uri;
   }
 
   /**
