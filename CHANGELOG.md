@@ -42,6 +42,8 @@
 - Replaced the deprecated `ClientResponse.from(...)` with the instance-based `mutate()` in
   `WebClientAuditFilter`, and the deprecated `org.testcontainers.containers.KafkaContainer` with
   `org.testcontainers.kafka.KafkaContainer` in the Kafka integration test
+- The *Check Central Portal access* step now prints the Portal's response body on a `403` or `404`, so
+  a token/namespace mismatch is unambiguous from the log alone
 - Refreshed the roadmap: WebFlux inbound capture and the shipped Testcontainers coverage moved to
   Delivered, and the remaining items were re-scoped
 

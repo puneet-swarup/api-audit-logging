@@ -114,10 +114,19 @@ jobs:
               ;;
             403)
               echo "::error::the Central Portal token is valid but has no access to $group (403)."
+              echo "The response was:"
+              head -c 400 "$body" | sed 's/^/  /'
+              echo
+              echo "Namespaces are tied to the sign-in method. An account created with GitHub and one"
+              echo "created with Google are separate accounts, and only one of them holds $group."
+              echo "Sign out of central.sonatype.com, sign in with the account that lists $group under"
+              echo "Namespaces, generate a new user token and update MAVEN_CENTRAL_USERNAME and"
+              echo "MAVEN_CENTRAL_PASSWORD."
               exit 1
               ;;
             404)
               echo "::notice::the namespaces endpoint is not available; skipping the ownership check"
+              head -c 200 "$body" | sed 's/^/  /'
               ;;
             000)
               echo "::warning::could not reach central.sonatype.com; skipping the ownership check"
