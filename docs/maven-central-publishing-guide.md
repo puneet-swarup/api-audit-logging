@@ -78,11 +78,12 @@ with the secret or setting to fix, and none of them print a secret value.
 | *Inspect signing key* | truncated armor, a long key id or fingerprint in `SIGNING_KEY_ID`, and a passphrase that does not match the key's protection |
 
 The Portal access check calls `GET /api/v1/publisher/namespaces` and looks for the groupId from
-`gradle.properties` in the response. That is the same ownership check the Portal applies when
-validating a deployment, so a token taken from a different sign-in method (for example the GitHub
-account that owns the namespace versus a Gmail account that has no namespaces) is caught in seconds
-instead of after a full build. If the endpoint is unavailable the check degrades to a notice rather
-than blocking the release.
+`gradle.properties` in the response. That endpoint is not part of the documented publisher API, so its
+result is **advisory**: it can confirm ownership, but a `403` or `404` only prints a notice and the
+release continues. The authoritative ownership check is the Portal's own deployment validation. That is the same ownership check the Portal applies when
+validating a deployment, so a token taken from a different sign-in method (for example the GitHub account that owns the
+namespace versus a Gmail account that has no namespaces) shows up in the log immediately rather than
+only in the Portal UI.
 
 It also queries `GET /api/v1/publisher/published` for the version in `gradle.properties`, because
 Maven Central rejects a second upload of an existing version.

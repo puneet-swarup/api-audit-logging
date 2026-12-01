@@ -44,6 +44,9 @@
   `org.testcontainers.kafka.KafkaContainer` in the Kafka integration test
 - The *Check Central Portal access* step now prints the Portal's response body on a `403` or `404`, so
   a token/namespace mismatch is unambiguous from the log alone
+- The namespace lookup in *Check Central Portal access* is now advisory: that endpoint is not part of
+  the documented publisher API, so a `403` or `404` from it warns instead of blocking a release. Only
+  a `401`, or a version already published on Maven Central, fails the run
 - Refreshed the roadmap: WebFlux inbound capture and the shipped Testcontainers coverage moved to
   Delivered, and the remaining items were re-scoped
 
