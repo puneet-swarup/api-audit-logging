@@ -68,6 +68,86 @@ jobs:
             echo "::notice::SIGNING_PASSWORD is empty; only valid if the signing key has no passphrase."
           fi
 
+      # Catches the two failures that only surface after a full build: a token belonging to an
+      # account that does not own the namespace, and a version that is already published.
+      - name: Check Central Portal access
+        env:
+          CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+        run: |
+          set -o pipefail
+          api="https://central.sonatype.com/api/v1/publisher"
+          group="$(sed -n 's/^group=//p' gradle.properties)"
+          version="$(sed -n 's/^version=//p' gradle.properties)"
+          echo "namespace: $group"
+          echo "version:   $version"
+
+          token="$(printf '%s:%s' "$CENTRAL_USERNAME" "$CENTRAL_PASSWORD" | base64 -w0)"
+          body="$(mktemp)"
+          trap 'rm -f "$body"' EXIT
+
+          probe() {
+            curl -sS -o "$body" -w '%{http_code}' -H "Authorization: Bearer $token" "$1" || echo "000"
+          }
+
+          # 1. Namespace ownership. The Portal checks this during deployment validation, which is
+          # how a token from the wrong account produces a FAILED deployment after a five minute
+          # build. Check it up front instead.
+          code="$(probe "$api/namespaces")"
+          case "$code" in
+            200)
+              if grep -q "\"$group\"" "$body"; then
+                echo "namespace: $group is registered for this token's account"
+              else
+                echo "::error::$group is not registered for the account this token belongs to."
+                echo "Namespaces visible to this token:"
+                sed 's/^/  /' "$body" | head -20
+                echo "Sign in at https://central.sonatype.com with the account that owns $group,"
+                echo "generate a new user token and update MAVEN_CENTRAL_USERNAME / MAVEN_CENTRAL_PASSWORD."
+                exit 1
+              fi
+              ;;
+            401)
+              echo "::error::the Central Portal rejected the token (401). Generate a new user token"
+              echo "from the account that owns $group and update MAVEN_CENTRAL_USERNAME / MAVEN_CENTRAL_PASSWORD."
+              exit 1
+              ;;
+            403)
+              echo "::error::the Central Portal token is valid but has no access to $group (403)."
+              exit 1
+              ;;
+            404)
+              echo "::notice::the namespaces endpoint is not available; skipping the ownership check"
+              ;;
+            000)
+              echo "::warning::could not reach central.sonatype.com; skipping the ownership check"
+              ;;
+            *)
+              echo "::warning::unexpected response $code from the namespaces endpoint; skipping the ownership check"
+              ;;
+          esac
+
+          # 2. A version already on Maven Central cannot be uploaded again, which would fail the
+          # deployment after the build. Detect it now.
+          code="$(probe "$api/published?namespace=$group&name=api-audit-logging-core&version=$version")"
+          case "$code" in
+            200)
+              if grep -qi '"published" *: *true' "$body"; then
+                echo "::error::$group:api-audit-logging-core:$version is already published on Maven Central."
+                echo "Bump the version in gradle.properties before publishing."
+                exit 1
+              fi
+              echo "version: $version is not yet published"
+              ;;
+            401 | 403)
+              echo "::error::the Central Portal rejected the token (HTTP $code)."
+              exit 1
+              ;;
+            *)
+              echo "::notice::published-version lookup returned HTTP $code; continuing"
+              ;;
+          esac
+
       # Reports why Gradle cannot read the key, without printing any key material: armor
       # completeness, key id match, and whether the key is passphrase-protected. Only public
       # metadata (key ids, protection status) reaches the log.
