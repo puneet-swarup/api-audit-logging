@@ -90,49 +90,31 @@ jobs:
             curl -sS -o "$body" -w '%{http_code}' -H "Authorization: Bearer $token" "$1" || echo "000"
           }
 
-          # 1. Namespace ownership. The Portal checks this during deployment validation, which is
-          # how a token from the wrong account produces a FAILED deployment after a five minute
-          # build. Check it up front instead.
+          # 1. Namespace ownership. This endpoint is NOT part of the documented publisher API
+          # (upload, status, deployment, published, deployments/files), so its response is treated
+          # as advisory: it can confirm ownership but never blocks a release on its own. The Portal
+          # performs the authoritative check when it validates the deployment.
           code="$(probe "$api/namespaces")"
           case "$code" in
             200)
               if grep -q "\"$group\"" "$body"; then
-                echo "namespace: $group is registered for this token's account"
+                echo "namespace: $group is listed for this token's account"
               else
-                echo "::error::$group is not registered for the account this token belongs to."
-                echo "Namespaces visible to this token:"
-                sed 's/^/  /' "$body" | head -20
-                echo "Sign in at https://central.sonatype.com with the account that owns $group,"
-                echo "generate a new user token and update MAVEN_CENTRAL_USERNAME / MAVEN_CENTRAL_PASSWORD."
-                exit 1
+                echo "::warning::$group was not found in the namespaces this token can see."
+                echo "Namespaces reported:"
+                head -c 400 "$body" | sed 's/^/  /'
+                echo "If the upload later fails validation with a namespace error, generate a token"
+                echo "from the account that owns $group (namespaces are tied to the sign-in method)."
               fi
               ;;
             401)
-              echo "::error::the Central Portal rejected the token (401). Generate a new user token"
-              echo "from the account that owns $group and update MAVEN_CENTRAL_USERNAME / MAVEN_CENTRAL_PASSWORD."
+              echo "::error::the Central Portal rejected the token (401). Generate a new user token from"
+              echo "the account that owns $group and update MAVEN_CENTRAL_USERNAME / MAVEN_CENTRAL_PASSWORD."
               exit 1
-              ;;
-            403)
-              echo "::error::the Central Portal token is valid but has no access to $group (403)."
-              echo "The response was:"
-              head -c 400 "$body" | sed 's/^/  /'
-              echo
-              echo "Namespaces are tied to the sign-in method. An account created with GitHub and one"
-              echo "created with Google are separate accounts, and only one of them holds $group."
-              echo "Sign out of central.sonatype.com, sign in with the account that lists $group under"
-              echo "Namespaces, generate a new user token and update MAVEN_CENTRAL_USERNAME and"
-              echo "MAVEN_CENTRAL_PASSWORD."
-              exit 1
-              ;;
-            404)
-              echo "::notice::the namespaces endpoint is not available; skipping the ownership check"
-              head -c 200 "$body" | sed 's/^/  /'
-              ;;
-            000)
-              echo "::warning::could not reach central.sonatype.com; skipping the ownership check"
               ;;
             *)
-              echo "::warning::unexpected response $code from the namespaces endpoint; skipping the ownership check"
+              echo "::notice::namespace ownership could not be confirmed (HTTP $code); the Portal will"
+              echo "validate it when the deployment is uploaded"
               ;;
           esac
 
@@ -148,8 +130,8 @@ jobs:
               fi
               echo "version: $version is not yet published"
               ;;
-            401 | 403)
-              echo "::error::the Central Portal rejected the token (HTTP $code)."
+            401)
+              echo "::error::the Central Portal rejected the token (HTTP 401)."
               exit 1
               ;;
             *)
