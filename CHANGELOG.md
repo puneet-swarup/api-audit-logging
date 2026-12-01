@@ -30,6 +30,9 @@
 - Fixed `IncomingLoggingFilter` calling `MDC.clear()` on completion, which discarded MDC entries the
   host application had set (trace ids, tenant, user); only the correlation ID key is now restored to
   its previous value
+- Expanded `CONTRIBUTING.md` into build, test, style, pull-request and release guidance, including
+  the release checklist and the two publishing traps that have cost release attempts (short key id,
+  passphrase protection)
 - Refreshed the roadmap: WebFlux inbound capture and the shipped Testcontainers coverage moved to
   Delivered, and the remaining items were re-scoped
 
