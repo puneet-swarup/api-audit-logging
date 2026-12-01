@@ -66,6 +66,27 @@ scripts/set-publish-secrets.sh                    # export the key from your loc
 scripts/set-publish-secrets.sh ~/signing-key.asc  # or use an armored key file you already have
 ```
 
+## Preflight checks
+
+The workflow validates everything it can before spending five minutes on a build. Each check fails
+with the secret or setting to fix, and none of them print a secret value.
+
+| Step | Catches |
+|---|---|
+| *Check publishing secrets* | a missing or empty secret, a non-armored key, a key stored with literal `\n` |
+| *Check Central Portal access* | a token whose account does not own the groupId, an expired or revoked token, and a version already published on Maven Central |
+| *Inspect signing key* | truncated armor, a long key id or fingerprint in `SIGNING_KEY_ID`, and a passphrase that does not match the key's protection |
+
+The Portal access check calls `GET /api/v1/publisher/namespaces` and looks for the groupId from
+`gradle.properties` in the response. That is the same ownership check the Portal applies when
+validating a deployment, so a token taken from a different sign-in method (for example the GitHub
+account that owns the namespace versus a Gmail account that has no namespaces) is caught in seconds
+instead of after a full build. If the endpoint is unavailable the check degrades to a notice rather
+than blocking the release.
+
+It also queries `GET /api/v1/publisher/published` for the version in `gradle.properties`, because
+Maven Central rejects a second upload of an existing version.
+
 ## Troubleshooting
 
 The workflow runs a *Check publishing secrets* step before the build, so a configuration problem
@@ -76,6 +97,7 @@ fails in seconds with a named secret instead of surfacing later as a Gradle erro
 | `Could not read PGP secret key` during `signMavenPublication` | `SIGNING_IN_MEMORY_KEY` is missing, empty, base64-encoded, or not an armored **private** key — or `SIGNING_KEY_ID` is a 16-character long id or a fingerprint instead of the 8-character short id |
 | `SIGNING_IN_MEMORY_KEY contains literal \n sequences` | The key was pasted with escaped newlines instead of real ones |
 | `401` or `403` from the Central Portal during upload | The user token is expired or the namespace is not verified for this groupId |
+| Deployment `FAILED` with every component failing validation, while `repo1.maven.org` stays empty | The token belongs to an account that does not own the namespace. Namespaces are tied to the sign-in method: an account created with GitHub and one created with Google are separate accounts, and only one of them holds the groupId |
 | Signature rejected on validation | The public key was not published to a keyserver, or `SIGNING_KEY_ID` names a different key |
 
 ## Local Validation
