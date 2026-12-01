@@ -19,6 +19,8 @@
 - Fixed the signing key diagnostics to reject a 16-character long key id or a 40-character
   fingerprint in `SIGNING_KEY_ID` up front: Gradle's signing plugin only resolves the 8-character
   short id and otherwise fails with the misleading `Could not read PGP secret key`
+- Declared `pluginManagement` repositories in `settings.gradle` with Maven Central as a fallback, so a
+  Plugin Portal hiccup no longer fails the build at configuration time
 - Refreshed the roadmap: WebFlux inbound capture and the shipped Testcontainers coverage moved to
   Delivered, and the remaining items were re-scoped
 

@@ -1,3 +1,12 @@
+// Plugin resolution falls back to Maven Central when the Gradle Plugin Portal is unavailable or
+// rate limited. Both repositories publish the same plugin markers.
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
 rootProject.name = 'api-audit-logging-parent'
 
 // Library modules
