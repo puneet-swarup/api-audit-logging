@@ -103,8 +103,11 @@ public class WebClientAuditFilter {
               byte[] bytes = WebClientBodyCapture.join(buffers);
               String responseBody = bodyCapture.toCapturedString(bytes);
 
+              // mutate() carries the status, headers and cookies over; ClientResponse.from(...) has
+              // been deprecated since Spring 5.3 in favour of this instance-based form.
               ClientResponse rebuilt =
-                  ClientResponse.from(response)
+                  response
+                      .mutate()
                       .body(Flux.defer(() -> Flux.just(wrap(bytes))))
                       .build();
 
