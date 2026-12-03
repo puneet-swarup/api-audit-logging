@@ -24,8 +24,16 @@ public class MemoryAuditLogAutoConfiguration {
   /** Registers a shared in-memory store when no other audit store has been provided. */
   @Bean
   @ConditionalOnMissingBean(AuditLogStore.class)
-  public InMemoryAuditLogStore inMemoryAuditLogStore(AuditLoggingProperties properties) {
-    return new InMemoryAuditLogStore(properties.getStorage().getMemory().getMaxRecords());
+  public InMemoryAuditLogStore inMemoryAuditLogStore(
+      org.springframework.beans.factory.ObjectProvider<AuditLoggingProperties> properties) {
+    // The properties bean is optional here so this auto-configuration still works when it is used on
+    // its own, without the shared autoconfigure module.
+    AuditLoggingProperties bound = properties.getIfAvailable();
+    int maxRecords =
+        bound == null
+            ? InMemoryAuditLogStore.DEFAULT_MAX_RECORDS
+            : bound.getStorage().getMemory().getMaxRecords();
+    return new InMemoryAuditLogStore(maxRecords);
   }
 
   /** Exposes the in-memory store as the searchable backend for the internal endpoint. */
