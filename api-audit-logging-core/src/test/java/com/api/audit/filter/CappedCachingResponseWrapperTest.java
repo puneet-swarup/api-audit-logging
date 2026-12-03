@@ -194,6 +194,41 @@ class CappedCachingResponseWrapperTest {
   }
 
   @Test
+  @DisplayName("GIVEN a writer held across a reset WHEN written THEN only post-reset text is delivered")
+  void staleWriterAfterResetDeliversOnlyNewText() throws IOException {
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    CappedCachingResponseWrapper wrapper = new CappedCachingResponseWrapper(response, 64);
+    PrintWriter writer = wrapper.getWriter();
+    writer.write("secret");
+
+    wrapper.reset();
+    writer.write("public");
+    writer.flush();
+
+    assertThat(new String(response.getContentAsByteArray(), StandardCharsets.UTF_8))
+        .isEqualTo("public");
+    assertThat(new String(wrapper.getContentAsByteArray(), StandardCharsets.UTF_8))
+        .isEqualTo("public");
+  }
+
+  @Test
+  @DisplayName("GIVEN the application flushes the writer WHEN flushed THEN bytes are pushed and committed")
+  void applicationFlushPushesAndCommits() throws IOException {
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    CappedCachingResponseWrapper wrapper = new CappedCachingResponseWrapper(response, 64);
+    PrintWriter writer = wrapper.getWriter();
+    writer.write("streamed");
+
+    writer.flush();
+
+    assertThat(new String(response.getContentAsByteArray(), StandardCharsets.UTF_8))
+        .isEqualTo("streamed");
+    assertThat(response.isCommitted()).isTrue();
+    assertThat(new String(wrapper.getContentAsByteArray(), StandardCharsets.UTF_8))
+        .isEqualTo("streamed");
+  }
+
+  @Test
   @DisplayName("GIVEN a reset() WHEN more bytes are written THEN the discarded body is not captured")
   void resetClearsTheCapture() throws IOException {
     MockHttpServletResponse response = new MockHttpServletResponse();

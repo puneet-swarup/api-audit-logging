@@ -125,17 +125,24 @@ public class IncomingLoggingFilter extends OncePerRequestFilter {
       failure = ex;
       throw ex;
     } finally {
-      // A writer-based body sits in the encoder buffer until something drains it, so do that first and
-      // unconditionally: otherwise a response that is not audited (or not textual) reaches the client
-      // with no body at all.
-      resWrap.flushWriter();
-      // Phase 2 decision: the annotation interceptor has run by now, so the engine can see the
-      // AUDIT_LOG_ENABLED attribute and produce the final decision. Path rules still apply.
-      AuditDecision finalDecision = decisionEngine.decide(new ServletAuditRequest(req), path);
-      if (finalDecision.isAudit()) {
-        processAuditCapture(reqToUse, req, resWrap, startTime, failure, finalDecision);
+      try {
+        // A writer-based body sits in the encoder buffer until something drains it, so do that first
+        // and unconditionally: otherwise a response that is not audited (or not textual) reaches the
+        // client with no body at all.
+        resWrap.flushWriter();
+        // Phase 2 decision: the annotation interceptor has run by now, so the engine can see the
+        // AUDIT_LOG_ENABLED attribute and produce the final decision. Path rules still apply.
+        AuditDecision finalDecision = decisionEngine.decide(new ServletAuditRequest(req), path);
+        if (finalDecision.isAudit()) {
+          processAuditCapture(reqToUse, req, resWrap, startTime, failure, finalDecision);
+        }
+      } catch (RuntimeException ex) {
+        // Never let audit bookkeeping replace the application's own outcome: an exception thrown here
+        // would mask the real failure and change the response the client sees.
+        log.error("[AuditLog] post-response audit capture failed: {}", ex.getMessage());
+      } finally {
+        restoreMdc(previousCorrelationId);
       }
-      restoreMdc(previousCorrelationId);
     }
   }
 

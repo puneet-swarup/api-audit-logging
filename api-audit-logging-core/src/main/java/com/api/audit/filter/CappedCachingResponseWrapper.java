@@ -37,8 +37,10 @@ public class CappedCachingResponseWrapper extends HttpServletResponseWrapper {
   private final ByteArrayOutputStream captured = new ByteArrayOutputStream();
   private CappedOutputStream outputStream;
   private PrintWriter writer;
+  private Charset pinnedCharset;
   private long totalBytes;
   private boolean truncated;
+  private boolean internalDrain;
 
   /**
    * Creates the wrapper.
@@ -69,9 +71,9 @@ public class CappedCachingResponseWrapper extends HttpServletResponseWrapper {
       throw new IllegalStateException("getOutputStream() has already been called on this response");
     }
     ensureCharsetDeclared();
+    pinnedCharset = charset();
     writer =
-        new PrintWriter(
-            new OutputStreamWriter(new NonCommittingOutputStream(stream()), charset()), false);
+        new PrintWriter(new OutputStreamWriter(new NonCommittingOutputStream(stream()), pinnedCharset), false);
     return writer;
   }
 
@@ -86,14 +88,14 @@ public class CappedCachingResponseWrapper extends HttpServletResponseWrapper {
 
   @Override
   public void resetBuffer() {
-    discardCurrentStream();
     super.resetBuffer();
+    discardBufferedContent();
   }
 
   @Override
   public void reset() {
-    discardCurrentStream();
     super.reset();
+    discardBufferedContent();
   }
 
   /**
@@ -104,8 +106,14 @@ public class CappedCachingResponseWrapper extends HttpServletResponseWrapper {
    * flush would drop the body from both the record and the client.
    */
   public void flushWriter() {
-    if (writer != null) {
+    if (writer == null) {
+      return;
+    }
+    internalDrain = true;
+    try {
       writer.flush();
+    } finally {
+      internalDrain = false;
     }
   }
 
@@ -143,6 +151,9 @@ public class CappedCachingResponseWrapper extends HttpServletResponseWrapper {
    * @return the charset used to encode the response body
    */
   public Charset charset() {
+    if (pinnedCharset != null) {
+      return pinnedCharset;
+    }
     String encoding = getCharacterEncoding();
     if (encoding == null) {
       return StandardCharsets.UTF_8;
@@ -161,15 +172,25 @@ public class CappedCachingResponseWrapper extends HttpServletResponseWrapper {
     return outputStream;
   }
 
-  private void discardCurrentStream() {
+  /**
+   * Drops characters the encoder still holds without sending them to the client.
+   *
+   * <p>The encoder is drained into a muted stream rather than abandoned: a writer the application
+   * still holds stays attached to the same stream, so later writes keep flowing to the client and keep
+   * being captured, instead of disappearing or being delivered uncounted.
+   */
+  private void discardBufferedContent() {
+    if (writer != null && outputStream != null) {
+      outputStream.muted = true;
+      try {
+        writer.flush();
+      } finally {
+        outputStream.muted = false;
+      }
+    }
     captured.reset();
     totalBytes = 0;
     truncated = false;
-    if (outputStream != null) {
-      outputStream.dead = true;
-    }
-    outputStream = null;
-    writer = null;
   }
 
   /**
@@ -181,7 +202,9 @@ public class CappedCachingResponseWrapper extends HttpServletResponseWrapper {
    */
   private void ensureCharsetDeclared() {
     String contentType = getContentType();
-    if (contentType == null || !contentType.toLowerCase(Locale.ROOT).contains("charset=")) {
+    // Only override a declared Content-Type. With no Content-Type at all, leave the container's own
+    // default alone: the encoder and the header then agree, which is what matters.
+    if (contentType != null && !contentType.toLowerCase(Locale.ROOT).contains("charset=")) {
       super.setCharacterEncoding(StandardCharsets.UTF_8.name());
     }
   }
@@ -193,7 +216,7 @@ public class CappedCachingResponseWrapper extends HttpServletResponseWrapper {
    * it. Wrapping the capture stream in this adapter lets the writer drain its character buffer without
    * taking the commit decision away from the application.
    */
-  private static final class NonCommittingOutputStream extends OutputStream {
+  private final class NonCommittingOutputStream extends OutputStream {
 
     private final ServletOutputStream delegate;
 
@@ -212,8 +235,12 @@ public class CappedCachingResponseWrapper extends HttpServletResponseWrapper {
     }
 
     @Override
-    public void flush() {
-      // Intentionally does not flush the delegate: draining the encoder must not commit the response.
+    public void flush() throws IOException {
+      // An application-initiated flush keeps its servlet meaning (push and commit). Only the drain
+      // this wrapper performs internally is prevented from committing the response.
+      if (!internalDrain) {
+        delegate.flush();
+      }
     }
 
     @Override
@@ -226,7 +253,7 @@ public class CappedCachingResponseWrapper extends HttpServletResponseWrapper {
   private final class CappedOutputStream extends ServletOutputStream {
 
     private final ServletOutputStream delegate;
-    private boolean dead;
+    private boolean muted;
 
     private CappedOutputStream(ServletOutputStream delegate) {
       this.delegate = delegate;
@@ -234,10 +261,10 @@ public class CappedCachingResponseWrapper extends HttpServletResponseWrapper {
 
     @Override
     public void write(int b) throws IOException {
-      delegate.write(b);
-      if (dead) {
+      if (muted) {
         return;
       }
+      delegate.write(b);
       totalBytes++;
       if (captured.size() < maxBytes) {
         captured.write(b);
@@ -248,10 +275,10 @@ public class CappedCachingResponseWrapper extends HttpServletResponseWrapper {
 
     @Override
     public void write(byte[] b, int off, int len) throws IOException {
-      delegate.write(b, off, len);
-      if (dead) {
+      if (muted) {
         return;
       }
+      delegate.write(b, off, len);
       totalBytes += len;
       int room = maxBytes - captured.size();
       if (room > 0) {

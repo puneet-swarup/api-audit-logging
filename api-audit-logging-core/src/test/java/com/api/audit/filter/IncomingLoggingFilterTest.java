@@ -245,7 +245,7 @@ class IncomingLoggingFilterTest {
   void bodyAtTheLimitIsCaptured() throws ServletException, IOException {
     String body = "{\"k\":\"0123456789\"}";
     AuditLoggingProperties properties = new AuditLoggingProperties();
-    properties.getCapture().setMaxBodySize(body.length());
+    properties.getCapture().setMaxBodySize(body.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
     filter = buildFilter(properties);
     MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/exact");
     request.setContentType("application/json");
@@ -258,6 +258,34 @@ class IncomingLoggingFilterTest {
 
     verify(publisher).publishEvent(eventCaptor.capture());
     assertEquals(body, eventCaptor.getValue().record().getRequestBody());
+  }
+
+  @Test
+  @DisplayName("GIVEN a request that fails after writing a body WHEN audited THEN the body is delivered")
+  void failingRequestStillDeliversItsBody() throws ServletException, IOException {
+    AuditLoggingProperties properties = new AuditLoggingProperties();
+    filter = buildFilter(properties);
+    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/boom");
+    request.setAttribute("AUDIT_LOG_ENABLED", true);
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    ArgumentCaptor<ApiLogEvent> eventCaptor = ArgumentCaptor.forClass(ApiLogEvent.class);
+    doAnswer(
+            invocation -> {
+              HttpServletResponse passed = invocation.getArgument(1);
+              passed.setContentType("application/json");
+              passed.getWriter().write("{\"partial\":true}");
+              throw new ServletException("boom");
+            })
+        .when(chain)
+        .doFilter(any(), any());
+
+    assertThrows(ServletException.class, () -> filter.doFilterInternal(request, response, chain));
+
+    verify(publisher).publishEvent(eventCaptor.capture());
+    assertEquals("INCOMING_ERROR", eventCaptor.getValue().record().getType());
+    assertEquals(
+        "{\"partial\":true}",
+        new String(response.getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8));
   }
 
   @Test
@@ -283,6 +311,8 @@ class IncomingLoggingFilterTest {
   void writerBodyReachesTheClientWhenNotAudited() throws ServletException, IOException {
     MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/plain");
     MockHttpServletResponse response = new MockHttpServletResponse();
+    ArgumentCaptor<HttpServletResponse> responseCaptor =
+        ArgumentCaptor.forClass(HttpServletResponse.class);
     doAnswer(
             invocation -> {
               HttpServletResponse passed = invocation.getArgument(1);
@@ -294,6 +324,8 @@ class IncomingLoggingFilterTest {
 
     filter.doFilterInternal(request, response, chain);
 
+    verify(chain).doFilter(any(), responseCaptor.capture());
+    assertTrue(responseCaptor.getValue() instanceof CappedCachingResponseWrapper);
     verify(publisher, never()).publishEvent(any(ApiLogEvent.class));
     assertEquals(
         "delivered",
