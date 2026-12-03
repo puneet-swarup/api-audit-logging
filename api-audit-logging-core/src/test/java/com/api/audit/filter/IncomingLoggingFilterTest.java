@@ -162,8 +162,8 @@ class IncomingLoggingFilterTest {
   }
 
   @Test
-  @DisplayName("GIVEN a request body over the limit WHEN audited THEN it is not buffered")
-  void bodyLimitIsConfigurable() throws ServletException, IOException {
+  @DisplayName("GIVEN a request body over the limit WHEN the app reads it THEN a prefix is kept")
+  void bodyOverTheLimitKeepsAPrefix() throws ServletException, IOException {
     AuditLoggingProperties properties = new AuditLoggingProperties();
     properties.getCapture().setMaxBodySize(5);
     filter = buildFilter(properties);
@@ -174,16 +174,22 @@ class IncomingLoggingFilterTest {
     request.setAttribute("AUDIT_LOG_ENABLED", true);
     MockHttpServletResponse response = new MockHttpServletResponse();
     ArgumentCaptor<ApiLogEvent> eventCaptor = ArgumentCaptor.forClass(ApiLogEvent.class);
+    // The application reads its body, which is what drives the tee.
+    doAnswer(
+            invocation -> {
+              HttpServletRequest passed = invocation.getArgument(0);
+              passed.getInputStream().readAllBytes();
+              return null;
+            })
+        .when(chain)
+        .doFilter(any(), any());
 
     filter.doFilterInternal(request, response, chain);
 
     verify(publisher).publishEvent(eventCaptor.capture());
-    assertTrue(
-        eventCaptor.getValue().record().getRequestBody().startsWith("[REQUEST BODY NOT CAPTURED:"));
-    // The application still sees the body in full, because the filter never touched the stream.
-    assertEquals(
-        "{\"message\":\"too-large\"}",
-        new String(request.getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8));
+    String capturedBody = eventCaptor.getValue().record().getRequestBody();
+    assertTrue(capturedBody.startsWith("{\"mes"));
+    assertTrue(capturedBody.contains("[TRUNCATED: request body was at least"));
   }
 
   @Test
@@ -219,25 +225,41 @@ class IncomingLoggingFilterTest {
   }
 
   @Test
-  @DisplayName("GIVEN a request without a declared length WHEN audited THEN the body is not buffered")
-  void undeclaredLengthBodyIsNotBuffered() throws ServletException, IOException {
+  @DisplayName("GIVEN a request without a declared length WHEN the app reads it THEN the body is captured")
+  void undeclaredLengthBodyIsCaptured() throws ServletException, IOException {
     AuditLoggingProperties properties = new AuditLoggingProperties();
     filter = buildFilter(properties);
-    MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/upload");
+    // Report no declared length, the way a chunked or HTTP/2 request arrives.
+    MockHttpServletRequest request =
+        new MockHttpServletRequest("POST", "/api/v1/upload") {
+          @Override
+          public long getContentLengthLong() {
+            return -1L;
+          }
+
+          @Override
+          public int getContentLength() {
+            return -1;
+          }
+        };
     request.setContentType("application/json");
+    request.setContent("{\"chunked\":true}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
     request.setAttribute("AUDIT_LOG_ENABLED", true);
     MockHttpServletResponse response = new MockHttpServletResponse();
     ArgumentCaptor<ApiLogEvent> eventCaptor = ArgumentCaptor.forClass(ApiLogEvent.class);
+    doAnswer(
+            invocation -> {
+              HttpServletRequest passed = invocation.getArgument(0);
+              passed.getInputStream().readAllBytes();
+              return null;
+            })
+        .when(chain)
+        .doFilter(any(), any());
 
     filter.doFilterInternal(request, response, chain);
 
     verify(publisher).publishEvent(eventCaptor.capture());
-    assertTrue(
-        eventCaptor
-            .getValue()
-            .record()
-            .getRequestBody()
-            .startsWith("[REQUEST BODY NOT CAPTURED: length was not declared"));
+    assertEquals("{\"chunked\":true}", eventCaptor.getValue().record().getRequestBody());
   }
 
   @Test

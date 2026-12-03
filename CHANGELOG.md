@@ -65,6 +65,13 @@
   issues a single `batchUpdate` per batch and the JPA store calls `saveAll`. Batching is opt-in: wrap
   the store in a `@Primary` bean as shown in the README, which keeps the store's search and retention
   interfaces intact
+- Request bodies larger than `capture.max-body-size`, and bodies with no declared length (chunked,
+  HTTP/2), are now captured as a bounded prefix through `TeeRequestWrapper` instead of being skipped
+  entirely. The application still receives the complete body, and the record ends with
+  `[TRUNCATED: request body was at least N bytes, only the first M bytes were captured]`; a body the
+  application never reads is recorded as `[REQUEST BODY NOT READ BY THE APPLICATION]`
+- Removed the internal `AuditRequestAttributes.AUDIT_LOG_BODY_SKIPPED` constant, which the tee makes
+  unnecessary
 - Refreshed the roadmap: WebFlux inbound capture and the shipped Testcontainers coverage moved to
   Delivered, and the remaining items were re-scoped
 
