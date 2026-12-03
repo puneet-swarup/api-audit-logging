@@ -15,10 +15,7 @@ package com.api.audit.context;
  *
  * <p><b>Attribute lifecycle:</b> All attributes are request-scoped. {@link #AUDIT_LOG_ENABLED} and
  * {@link #AUDIT_LOG_DESC} are set by the annotation interceptor during {@code preHandle} and consumed
- * by the inbound filter in its {@code finally} block after the response has been produced. {@link
- * #AUDIT_LOG_BODY_SKIPPED} is set and read by the inbound filter itself, when it declines to buffer a
- * request body because the body is larger than {@code audit.logging.capture.max-body-size} or its
- * length is not declared.
+ * by the inbound filter in its {@code finally} block after the response has been produced.
  *
  * @author Puneet Swarup
  * @see com.api.audit.interceptor.AuditLogInterceptor
@@ -48,10 +45,17 @@ public final class AuditRequestAttributes {
   public static final String AUDIT_LOG_DESC = "AUDIT_LOG_DESC";
 
   /**
-   * Request attribute set when a request body was deliberately not buffered because it exceeds
-   * {@code audit.logging.capture.max-body-size}. The value is the declared content length.
+   * Request attribute that used to record a body the filter declined to buffer.
+   *
+   * <p>No longer set: {@code TeeRequestWrapper} captures a bounded prefix instead of skipping the
+   * body, so the marker this attribute produced is gone. Retained for source compatibility and
+   * scheduled for removal in the next minor release.
+   *
+   * @deprecated the inbound filter no longer skips request bodies
    */
+  @Deprecated(forRemoval = true)
   public static final String AUDIT_LOG_BODY_SKIPPED = "AUDIT_LOG_BODY_SKIPPED";
+
 
   private AuditRequestAttributes() {
     // Utility holder — not instantiable.

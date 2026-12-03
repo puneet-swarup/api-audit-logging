@@ -546,14 +546,26 @@ All properties use the `audit.logging` prefix.
   most `max-body-size` bytes is retained for the record. A 200 MB download on an audited path costs
   `max-body-size` of heap, not 200 MB. When the body is larger, the record ends with a marker:
   `[TRUNCATED: response body was 209715200 bytes, only the first 1048576 bytes were captured]`.
-- **Requests** larger than `max-body-size` (by declared `Content-Length`) are not buffered at all. The
-  application reads the stream normally and the record carries
-  `[REQUEST BODY NOT CAPTURED: 52428800 bytes exceeds the 1048576 byte capture limit]`.
+- **Requests** with a declared `Content-Length` up to `max-body-size` are kept in full. Anything larger,
+  and any body whose length is not declared at all (chunked transfer encoding, or HTTP/2 without
+  `Content-Length`), is read through a tee that copies at most `max-body-size` bytes as the application
+  reads. The application always receives the complete body; the record keeps a prefix and ends with:
+  `[TRUNCATED: request body was at least 52428800 bytes, only the first 1048576 bytes were captured]`.
 
-Bodies whose length is not declared (chunked transfer encoding, or HTTP/2 without `Content-Length`)
-are also not buffered, because a client controls that header and an unbounded allocation is exactly
-what this limit exists to prevent. Those records carry
-`[REQUEST BODY NOT CAPTURED: length was not declared, so an unbounded body is not buffered]`.
+The tee exists because a client controls the declared length, so "trust `Content-Length` or skip the
+body" was the wrong choice: it lost the body for every chunked and HTTP/2 request. A prefix that is
+bounded is more useful than nothing, and the heap cost is still capped by `max-body-size`.
+
+One consequence: the capture is a prefix of what the *application read*, not of what the client sent.
+If no body bytes pass through the wrapper — a body larger than the limit, or of undeclared length, that
+the application never reads — the record says
+`[REQUEST BODY NOT CAPTURED: no body bytes passed through the audit wrapper]` rather than inventing
+content. For an async request, where the body is read after the filter returns, the marker says so
+instead.
+
+Form-encoded bodies within the limit are recorded as a decoded `k=v&k=v` reconstruction from the
+parameter map, because the container parses those parameters off the request stream. A form body that
+is oversized or of undeclared length still goes through the tee, so the cap applies to it too.
 
 The intent is that enabling auditing on an endpoint can never turn a large upload or download into an
 out-of-memory risk. If you need the full body of a specific endpoint, raise `max-body-size` for that

@@ -129,6 +129,15 @@ public class CappedCachingResponseWrapper extends HttpServletResponseWrapper {
   }
 
   /**
+   * Returns the cap this wrapper was created with.
+   *
+   * @return the maximum number of retained body bytes
+   */
+  public int getMaxBytes() {
+    return maxBytes;
+  }
+
+  /**
    * Returns the total number of body bytes written, including any that were not retained.
    *
    * @return the total response body size in bytes
