@@ -130,9 +130,12 @@ class CappedCachingResponseWrapperTest {
     CappedCachingResponseWrapper wrapper = new CappedCachingResponseWrapper(response, 64);
 
     wrapper.getWriter().write("caf\u00e9");
+    wrapper.flushWriter();
 
     assertThat(response.getCharacterEncoding()).isEqualToIgnoringCase("UTF-8");
     assertThat(new String(response.getContentAsByteArray(), StandardCharsets.UTF_8))
+        .isEqualTo("caf\u00e9");
+    assertThat(new String(wrapper.getContentAsByteArray(), StandardCharsets.UTF_8))
         .isEqualTo("caf\u00e9");
   }
 
