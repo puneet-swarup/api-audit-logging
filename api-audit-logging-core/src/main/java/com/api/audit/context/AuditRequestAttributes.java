@@ -13,9 +13,12 @@ package com.api.audit.context;
  * <p>By funnelling every read and write through these constants, the compiler now guards against
  * that class of bug and the contract is documented in a single place.
  *
- * <p><b>Attribute lifecycle:</b> Both attributes are request-scoped. They are set by the annotation
- * interceptor during {@code preHandle} and consumed by the inbound filter in its {@code finally}
- * block after the response has been produced.
+ * <p><b>Attribute lifecycle:</b> All attributes are request-scoped. {@link #AUDIT_LOG_ENABLED} and
+ * {@link #AUDIT_LOG_DESC} are set by the annotation interceptor during {@code preHandle} and consumed
+ * by the inbound filter in its {@code finally} block after the response has been produced. {@link
+ * #AUDIT_LOG_BODY_SKIPPED} is set and read by the inbound filter itself, when it declines to buffer a
+ * request body because the body is larger than {@code audit.logging.capture.max-body-size} or its
+ * length is not declared.
  *
  * @author Puneet Swarup
  * @see com.api.audit.interceptor.AuditLogInterceptor
@@ -43,6 +46,12 @@ public final class AuditRequestAttributes {
    * is preferred and this attribute is left untouched.
    */
   public static final String AUDIT_LOG_DESC = "AUDIT_LOG_DESC";
+
+  /**
+   * Request attribute set when a request body was deliberately not buffered because it exceeds
+   * {@code audit.logging.capture.max-body-size}. The value is the declared content length.
+   */
+  public static final String AUDIT_LOG_BODY_SKIPPED = "AUDIT_LOG_BODY_SKIPPED";
 
   private AuditRequestAttributes() {
     // Utility holder — not instantiable.

@@ -446,7 +446,7 @@ All properties use the `audit.logging` prefix.
 | `audit.logging.async.max-pool-size` | `20` | Maximum threads in the audit executor |
 | `audit.logging.async.queue-capacity` | `1000` | Queue size before rejection policy applies |
 | `audit.logging.async.rejection-policy` | `CALLER_RUNS` | `CALLER_RUNS`, `DISCARD_OLDEST`, `DISCARD`, or `ABORT` |
-| `audit.logging.capture.max-body-size` | `1048576` | Maximum request/response body bytes copied into an audit record |
+| `audit.logging.capture.max-body-size` | `1048576` | Maximum body bytes copied into an audit record; larger bodies are still delivered in full, only the captured copy is capped |
 | `audit.logging.capture.max-header-size` | `20000` | Maximum serialized request/response header bytes copied into an audit record |
 | `audit.logging.capture.included-paths` | `["/**"]` | Ant-style inbound paths allowed for capture |
 | `audit.logging.capture.excluded-paths` | `[]` | Ant-style inbound paths skipped before request/response wrapping |
@@ -477,6 +477,34 @@ All properties use the `audit.logging` prefix.
 | `audit.logging.sampling.always-capture-errors` | `true` | Always store error records regardless of sample rate |
 | `audit.logging.webclient.capture-bodies` | `false` | Capture (and re-publish) WebClient response bodies |
 | `audit.logging.file.path` | `audit.log` | Destination file for the JSON-lines sink (`storage.type=file`) |
+
+### Body Capture Limits
+
+`audit.logging.capture.max-body-size` bounds what an audit record can hold, in both directions:
+
+- **Responses** are written through to the client as the application produces them, while a copy of at
+  most `max-body-size` bytes is retained for the record. A 200 MB download on an audited path costs
+  `max-body-size` of heap, not 200 MB. When the body is larger, the record ends with a marker:
+  `[TRUNCATED: response body was 209715200 bytes, only the first 1048576 bytes were captured]`.
+- **Requests** larger than `max-body-size` (by declared `Content-Length`) are not buffered at all. The
+  application reads the stream normally and the record carries
+  `[REQUEST BODY NOT CAPTURED: 52428800 bytes exceeds the 1048576 byte capture limit]`.
+
+Bodies whose length is not declared (chunked transfer encoding, or HTTP/2 without `Content-Length`)
+are also not buffered, because a client controls that header and an unbounded allocation is exactly
+what this limit exists to prevent. Those records carry
+`[REQUEST BODY NOT CAPTURED: length was not declared, so an unbounded body is not buffered]`.
+
+The intent is that enabling auditing on an endpoint can never turn a large upload or download into an
+out-of-memory risk. If you need the full body of a specific endpoint, raise `max-body-size` for that
+service and keep the endpoint out of the audit rules otherwise.
+
+**Behaviour change when upgrading:** the response is now committed as it is written rather than at the
+end of the request. A controller that fails halfway through writing a body has already sent those bytes,
+so the container cannot replace the response with an error page — the client sees the truncated body
+with the original status. That matches an unwrapped response; it differs from the previous buffered
+behaviour on audited paths. A truncated response body in a record is not valid JSON: it ends with the
+`[TRUNCATED: ...]` marker by design.
 
 ### Path Controls
 
