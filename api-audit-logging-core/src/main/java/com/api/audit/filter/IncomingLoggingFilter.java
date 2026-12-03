@@ -125,6 +125,10 @@ public class IncomingLoggingFilter extends OncePerRequestFilter {
       failure = ex;
       throw ex;
     } finally {
+      // A writer-based body sits in the encoder buffer until something drains it, so do that first and
+      // unconditionally: otherwise a response that is not audited (or not textual) reaches the client
+      // with no body at all.
+      resWrap.flushWriter();
       // Phase 2 decision: the annotation interceptor has run by now, so the engine can see the
       // AUDIT_LOG_ENABLED attribute and produce the final decision. Path rules still apply.
       AuditDecision finalDecision = decisionEngine.decide(new ServletAuditRequest(req), path);
@@ -410,7 +414,7 @@ public class IncomingLoggingFilter extends OncePerRequestFilter {
       return "[NON-TEXTUAL CONTENT NOT LOGGED]";
     }
 
-    String body = new String(resWrap.getContentAsByteArray(), StandardCharsets.UTF_8);
+    String body = new String(resWrap.getContentAsByteArray(), resWrap.charset());
     if (resWrap.isTruncated()) {
       // The retained prefix can end mid-character; drop the replacement characters that produces so
       // the record never ends in a mojibake artefact.

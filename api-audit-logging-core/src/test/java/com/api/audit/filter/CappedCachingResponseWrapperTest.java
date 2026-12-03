@@ -106,6 +106,8 @@ class CappedCachingResponseWrapperTest {
     second.write("ok");
 
     assertThat(second).isSameAs(first);
+    wrapper.flushWriter();
+    assertThat(new String(wrapper.getContentAsByteArray(), StandardCharsets.UTF_8)).isEqualTo("ok");
     assertThat(new String(response.getContentAsByteArray(), StandardCharsets.UTF_8)).isEqualTo("ok");
   }
 
@@ -158,7 +160,38 @@ class CappedCachingResponseWrapperTest {
   }
 
   @Test
-  @DisplayName("GIVEN reset() WHEN more bytes are written THEN the discarded body is not captured")
+  @DisplayName("GIVEN a writer body WHEN the capture is read THEN the response is not committed")
+  void readingTheCaptureDoesNotCommitTheResponse() throws IOException {
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    CappedCachingResponseWrapper wrapper = new CappedCachingResponseWrapper(response, 64);
+    wrapper.getWriter().write("partial");
+
+    wrapper.getContentAsByteArray();
+
+    assertThat(response.isCommitted()).isFalse();
+
+    wrapper.flushBuffer();
+
+    assertThat(response.isCommitted()).isTrue();
+  }
+
+  @Test
+  @DisplayName("GIVEN a writer body WHEN the response is reset THEN pending characters are discarded")
+  void resetDiscardsPendingWriterCharacters() throws IOException {
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    CappedCachingResponseWrapper wrapper = new CappedCachingResponseWrapper(response, 64);
+    wrapper.getWriter().write("discarded");
+
+    wrapper.reset();
+    wrapper.getWriter().write("kept");
+    wrapper.flushWriter();
+
+    assertThat(new String(wrapper.getContentAsByteArray(), StandardCharsets.UTF_8)).isEqualTo("kept");
+    assertThat(new String(response.getContentAsByteArray(), StandardCharsets.UTF_8)).isEqualTo("kept");
+  }
+
+  @Test
+  @DisplayName("GIVEN a reset() WHEN more bytes are written THEN the discarded body is not captured")
   void resetClearsTheCapture() throws IOException {
     MockHttpServletResponse response = new MockHttpServletResponse();
     CappedCachingResponseWrapper wrapper = new CappedCachingResponseWrapper(response, 32);

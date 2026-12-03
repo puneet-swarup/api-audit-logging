@@ -243,12 +243,13 @@ class IncomingLoggingFilterTest {
   @Test
   @DisplayName("GIVEN a request body exactly at the limit WHEN audited THEN it is still captured")
   void bodyAtTheLimitIsCaptured() throws ServletException, IOException {
+    String body = "{\"k\":\"0123456789\"}";
     AuditLoggingProperties properties = new AuditLoggingProperties();
-    properties.getCapture().setMaxBodySize(16);
+    properties.getCapture().setMaxBodySize(body.length());
     filter = buildFilter(properties);
     MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/exact");
     request.setContentType("application/json");
-    request.setContent("{\"k\":\"0123456789\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    request.setContent(body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     request.setAttribute("AUDIT_LOG_ENABLED", true);
     MockHttpServletResponse response = new MockHttpServletResponse();
     ArgumentCaptor<ApiLogEvent> eventCaptor = ArgumentCaptor.forClass(ApiLogEvent.class);
@@ -256,7 +257,47 @@ class IncomingLoggingFilterTest {
     filter.doFilterInternal(request, response, chain);
 
     verify(publisher).publishEvent(eventCaptor.capture());
-    assertEquals("{\"k\":\"0123456789\"}", eventCaptor.getValue().record().getRequestBody());
+    assertEquals(body, eventCaptor.getValue().record().getRequestBody());
+  }
+
+  @Test
+  @DisplayName("GIVEN a PATCH request WHEN audited THEN its body is captured")
+  void patchBodyIsCaptured() throws ServletException, IOException {
+    AuditLoggingProperties properties = new AuditLoggingProperties();
+    filter = buildFilter(properties);
+    MockHttpServletRequest request = new MockHttpServletRequest("PATCH", "/api/v1/things/1");
+    request.setContentType("application/json");
+    request.setContent("{\"a\":1}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    request.setAttribute("AUDIT_LOG_ENABLED", true);
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    ArgumentCaptor<ApiLogEvent> eventCaptor = ArgumentCaptor.forClass(ApiLogEvent.class);
+
+    filter.doFilterInternal(request, response, chain);
+
+    verify(publisher).publishEvent(eventCaptor.capture());
+    assertEquals("{\"a\":1}", eventCaptor.getValue().record().getRequestBody());
+  }
+
+  @Test
+  @DisplayName("GIVEN an unaudited request WHEN the app writes via getWriter THEN the client gets it")
+  void writerBodyReachesTheClientWhenNotAudited() throws ServletException, IOException {
+    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/plain");
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    doAnswer(
+            invocation -> {
+              HttpServletResponse passed = invocation.getArgument(1);
+              passed.getWriter().write("delivered");
+              return null;
+            })
+        .when(chain)
+        .doFilter(any(), any());
+
+    filter.doFilterInternal(request, response, chain);
+
+    verify(publisher, never()).publishEvent(any(ApiLogEvent.class));
+    assertEquals(
+        "delivered",
+        new String(response.getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8));
   }
 
   @Test
