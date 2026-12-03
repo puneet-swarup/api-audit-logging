@@ -27,7 +27,6 @@ import org.slf4j.MDC;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
-import org.springframework.web.util.ContentCachingResponseWrapper;
 
 /**
  * Servlet filter responsible for capturing inbound HTTP requests and responses for auditing.
@@ -112,7 +111,8 @@ public class IncomingLoggingFilter extends OncePerRequestFilter {
     }
 
     HttpServletRequest reqToUse = prepareRequestWrapper(req, decision.getCaptureMode());
-    ContentCachingResponseWrapper resWrap = new ContentCachingResponseWrapper(res);
+    CappedCachingResponseWrapper resWrap =
+        new CappedCachingResponseWrapper(res, properties.getCapture().getMaxBodySize());
 
     String previousCorrelationId = MDC.get(CorrelationContext.CORRELATION_ID_HEADER);
     initializeMdc(req);
@@ -131,7 +131,6 @@ public class IncomingLoggingFilter extends OncePerRequestFilter {
       if (finalDecision.isAudit()) {
         processAuditCapture(reqToUse, req, resWrap, startTime, failure, finalDecision);
       }
-      resWrap.copyBodyToResponse();
       restoreMdc(previousCorrelationId);
     }
   }
@@ -190,7 +189,19 @@ public class IncomingLoggingFilter extends OncePerRequestFilter {
         contentType != null && contentType.toLowerCase().contains("multipart/form-data");
     boolean isUpload =
         isMultipart || "POST".equalsIgnoreCase(method) || "PUT".equalsIgnoreCase(method);
-    return (isUpload && !isMultipart) ? new EagerRequestWrapper(req) : req;
+    if (isUpload && !isMultipart) {
+      long declaredLength = req.getContentLengthLong();
+      int maxBodySize = properties.getCapture().getMaxBodySize();
+      if (declaredLength > maxBodySize) {
+        // Buffering this body would cost max(declaredLength) of heap for a record that can only keep
+        // maxBodySize bytes. Leave the stream untouched so the application still reads it normally
+        // and record that the body was intentionally not captured.
+        req.setAttribute(AuditRequestAttributes.AUDIT_LOG_BODY_SKIPPED, declaredLength);
+        return req;
+      }
+      return new EagerRequestWrapper(req);
+    }
+    return req;
   }
 
   private boolean isIncluded(String path) {
@@ -248,7 +259,7 @@ public class IncomingLoggingFilter extends OncePerRequestFilter {
   private void processAuditCapture(
       HttpServletRequest auditReq,
       HttpServletRequest originalReq,
-      ContentCachingResponseWrapper resWrap,
+      CappedCachingResponseWrapper resWrap,
       long startTime,
       Exception failure,
       AuditDecision decision) {
@@ -277,7 +288,7 @@ public class IncomingLoggingFilter extends OncePerRequestFilter {
   private AuditLogRecord assembleAuditRecord(
       HttpServletRequest auditReq,
       HttpServletRequest originalReq,
-      ContentCachingResponseWrapper resWrap,
+      CappedCachingResponseWrapper resWrap,
       long start,
       Exception failure,
       AuditDecision decision) {
@@ -343,6 +354,15 @@ public class IncomingLoggingFilter extends OncePerRequestFilter {
       return "[MULTIPART] " + (params.isEmpty() ? "File Content Only" : params);
     }
 
+    Object skippedLength = req.getAttribute(AuditRequestAttributes.AUDIT_LOG_BODY_SKIPPED);
+    if (skippedLength != null) {
+      return "[REQUEST BODY NOT CAPTURED: "
+          + skippedLength
+          + " bytes exceeds the "
+          + properties.getCapture().getMaxBodySize()
+          + " byte capture limit]";
+    }
+
     if (wrappedReq instanceof EagerRequestWrapper eager) {
       byte[] body = eager.getBody();
       int maxBodySize = properties.getCapture().getMaxBodySize();
@@ -354,7 +374,7 @@ public class IncomingLoggingFilter extends OncePerRequestFilter {
     return "[NOT CACHED]";
   }
 
-  private String extractResponseBody(ContentCachingResponseWrapper resWrap) {
+  private String extractResponseBody(CappedCachingResponseWrapper resWrap) {
     String resType = resWrap.getContentType();
 
     if (resType == null) {
@@ -376,11 +396,16 @@ public class IncomingLoggingFilter extends OncePerRequestFilter {
       return "[NON-TEXTUAL CONTENT NOT LOGGED]";
     }
 
-    byte[] content = resWrap.getContentAsByteArray();
-    int maxBodySize = properties.getCapture().getMaxBodySize();
-    return content.length > maxBodySize
-        ? "[RESPONSE TOO LARGE: " + content.length + " bytes]"
-        : new String(content, StandardCharsets.UTF_8);
+    String body = new String(resWrap.getContentAsByteArray(), StandardCharsets.UTF_8);
+    if (resWrap.isTruncated()) {
+      return body
+          + "\n[TRUNCATED: response body was "
+          + resWrap.getContentSize()
+          + " bytes, only the first "
+          + properties.getCapture().getMaxBodySize()
+          + " bytes were captured]";
+    }
+    return body;
   }
 
   private String formatParameterMap(Map<String, String[]> parameterMap) {

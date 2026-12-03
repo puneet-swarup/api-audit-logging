@@ -47,6 +47,12 @@
 - The namespace lookup in *Check Central Portal access* is now advisory: that endpoint is not part of
   the documented publisher API, so a `403` or `404` from it warns instead of blocking a release. Only
   a `401`, or a version already published on Maven Central, fails the run
+- Bounded body capture in both directions. Responses are now written through to the client while at
+  most `capture.max-body-size` bytes are retained for the record, replacing
+  `ContentCachingResponseWrapper`, which buffered the entire response in heap. Requests whose declared
+  `Content-Length` exceeds the limit are no longer buffered; the application reads the stream normally
+  and the record carries a `[REQUEST BODY NOT CAPTURED: ...]` marker. Records of oversized responses end
+  with a `[TRUNCATED: ...]` marker naming the full size
 - Refreshed the roadmap: WebFlux inbound capture and the shipped Testcontainers coverage moved to
   Delivered, and the remaining items were re-scoped
 

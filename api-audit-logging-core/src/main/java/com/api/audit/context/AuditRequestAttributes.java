@@ -44,6 +44,12 @@ public final class AuditRequestAttributes {
    */
   public static final String AUDIT_LOG_DESC = "AUDIT_LOG_DESC";
 
+  /**
+   * Request attribute set when a request body was deliberately not buffered because it exceeds
+   * {@code audit.logging.capture.max-body-size}. The value is the declared content length.
+   */
+  public static final String AUDIT_LOG_BODY_SKIPPED = "AUDIT_LOG_BODY_SKIPPED";
+
   private AuditRequestAttributes() {
     // Utility holder — not instantiable.
   }

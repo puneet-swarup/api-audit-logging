@@ -162,7 +162,7 @@ class IncomingLoggingFilterTest {
   }
 
   @Test
-  @DisplayName("GIVEN body exceeds configured limit WHEN audited THEN stores truncation marker")
+  @DisplayName("GIVEN a request body over the limit WHEN audited THEN it is not buffered")
   void bodyLimitIsConfigurable() throws ServletException, IOException {
     AuditLoggingProperties properties = new AuditLoggingProperties();
     properties.getCapture().setMaxBodySize(5);
@@ -178,7 +178,44 @@ class IncomingLoggingFilterTest {
     filter.doFilterInternal(request, response, chain);
 
     verify(publisher).publishEvent(eventCaptor.capture());
-    assertTrue(eventCaptor.getValue().record().getRequestBody().startsWith("[REQUEST TOO LARGE:"));
+    assertTrue(
+        eventCaptor.getValue().record().getRequestBody().startsWith("[REQUEST BODY NOT CAPTURED:"));
+    // The application still sees the body in full, because the filter never touched the stream.
+    assertEquals(
+        "{\"message\":\"too-large\"}",
+        new String(request.getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8));
+  }
+
+  @Test
+  @DisplayName("GIVEN a response over the limit WHEN audited THEN the copy is capped and marked")
+  void oversizedResponseIsCappedAndMarked() throws ServletException, IOException {
+    AuditLoggingProperties properties = new AuditLoggingProperties();
+    properties.getCapture().setMaxBodySize(10);
+    filter = buildFilter(properties);
+    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/big");
+    request.setAttribute("AUDIT_LOG_ENABLED", true);
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    ArgumentCaptor<ApiLogEvent> eventCaptor = ArgumentCaptor.forClass(ApiLogEvent.class);
+    doAnswer(
+            invocation -> {
+              HttpServletResponse passed = invocation.getArgument(1);
+              passed.setContentType("application/json");
+              passed.getWriter().write("0123456789ABCDEFGHIJ");
+              return null;
+            })
+        .when(chain)
+        .doFilter(any(), any());
+
+    filter.doFilterInternal(request, response, chain);
+
+    verify(publisher).publishEvent(eventCaptor.capture());
+    String capturedBody = eventCaptor.getValue().record().getResponseBody();
+    assertTrue(capturedBody.startsWith("0123456789"));
+    assertTrue(capturedBody.contains("[TRUNCATED:"));
+    // The client receives the whole body, not the audit copy.
+    assertEquals(
+        "0123456789ABCDEFGHIJ",
+        new String(response.getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8));
   }
 
   @Test
