@@ -1,4 +1,4 @@
-### [Unreleased]
+### [4.0.1] - 2026-12-03
 
 - Fixed the unclosed YAML fence in the README payload-masking section; the `PayloadMasker` bean
   example is now its own fenced Java block, so the surrounding prose renders correctly on GitHub
