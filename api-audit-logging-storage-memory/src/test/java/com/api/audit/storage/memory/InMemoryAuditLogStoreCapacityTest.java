@@ -3,6 +3,7 @@ package com.api.audit.storage.memory;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.api.audit.model.AuditLogRecord;
+import com.api.audit.query.AuditLogQuery;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,33 @@ class InMemoryAuditLogStoreCapacityTest {
     store.save(record("d"));
 
     assertThat(store.size()).isEqualTo(3);
+    // The oldest must be the one that went, not merely any record.
+    assertThat(
+            store.search(new AuditLogQuery()).getContent().stream()
+                .map(AuditLogRecord::getCorrelationId))
+        .containsExactly("b", "c", "d");
+  }
+
+  @Test
+  @DisplayName("GIVEN a cap WHEN exactly that many records are saved THEN nothing is evicted")
+  void atTheCapNothingIsEvicted() {
+    InMemoryAuditLogStore store = new InMemoryAuditLogStore(2);
+
+    store.save(record("a"));
+    store.save(record("b"));
+
+    assertThat(store.size()).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("GIVEN a store with records WHEN clear is called THEN it is empty")
+  void clearEmptiesTheStore() {
+    InMemoryAuditLogStore store = new InMemoryAuditLogStore(4);
+    store.save(record("a"));
+
+    store.clear();
+
+    assertThat(store.size()).isZero();
   }
 
   @Test

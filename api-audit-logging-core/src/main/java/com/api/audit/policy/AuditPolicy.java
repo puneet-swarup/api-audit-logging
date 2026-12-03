@@ -36,6 +36,13 @@ import java.util.Optional;
  * @see AuditDecision
  * @see AuditDecisionEngine
  */
+ *
+ * <p><b>Purity contract:</b> a decision must be a pure function of the request method and path.
+ * The engine may invoke a policy once per request instead of twice when the annotation policy is
+ * disabled, and {@code PathAuditPolicy} memoises decisions per {@code (method, path)}. A policy that
+ * reads request state written later in the chain, or that is otherwise non-deterministic, will not
+ * behave as intended.
+ */
 public interface AuditPolicy {
 
   /**

@@ -280,6 +280,56 @@ public class AuditLoggingProperties {
         message =
             "audit.logging.storage.type must be one of: jpa, jdbc, memory, kafka, file, stdout")
     private String type;
+
+    /** In-memory store settings. */
+    @NestedConfigurationProperty private Memory memory = new Memory();
+
+    /** Settings for {@code storage.type=memory}. */
+    public static class Memory {
+
+      /**
+       * Maximum number of records the in-memory store retains. The oldest records are evicted once
+       * the cap is reached, so a long-running process cannot grow the store without limit.
+       */
+      @Min(1)
+      private int maxRecords = 10_000;
+
+      /**
+       * Returns the retained-record cap.
+       *
+       * @return the maximum number of records
+       */
+      public int getMaxRecords() {
+        return maxRecords;
+      }
+
+      /**
+       * Sets the retained-record cap.
+       *
+       * @param maxRecords the maximum number of records; must be at least 1
+       */
+      public void setMaxRecords(int maxRecords) {
+        this.maxRecords = maxRecords;
+      }
+    }
+
+    /**
+     * Returns the in-memory store settings.
+     *
+     * @return the memory settings
+     */
+    public Memory getMemory() {
+      return memory;
+    }
+
+    /**
+     * Sets the in-memory store settings.
+     *
+     * @param memory the memory settings
+     */
+    public void setMemory(Memory memory) {
+      this.memory = memory;
+    }
   }
 
   /** Security configuration for the internal audit log management endpoint. */

@@ -2,6 +2,7 @@ package com.api.audit.storage.memory;
 
 import com.api.audit.spi.AuditLogSearchStore;
 import com.api.audit.spi.AuditLogStore;
+import com.api.audit.config.AuditLoggingProperties;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -23,11 +24,8 @@ public class MemoryAuditLogAutoConfiguration {
   /** Registers a shared in-memory store when no other audit store has been provided. */
   @Bean
   @ConditionalOnMissingBean(AuditLogStore.class)
-  public InMemoryAuditLogStore inMemoryAuditLogStore(
-      @org.springframework.beans.factory.annotation.Value(
-              "${audit.logging.storage.memory.max-records:10000}")
-          int maxRecords) {
-    return new InMemoryAuditLogStore(maxRecords);
+  public InMemoryAuditLogStore inMemoryAuditLogStore(AuditLoggingProperties properties) {
+    return new InMemoryAuditLogStore(properties.getStorage().getMemory().getMaxRecords());
   }
 
   /** Exposes the in-memory store as the searchable backend for the internal endpoint. */

@@ -171,6 +171,8 @@ public class InMemoryAuditLogStore
 
   /** Clears all records. Intended for tests and demo reset flows. */
   public void clear() {
-    records.clear();
+    synchronized (lock) {
+      records.clear();
+    }
   }
 }
