@@ -66,15 +66,19 @@ public class BatchAuditLogStore implements AuditLogStore, AutoCloseable {
   @Override
   public void save(AuditLogRecord record) {
     boolean flushNow;
+    boolean writeThrough;
     synchronized (lock) {
-      if (closed) {
-        // Shutting down: write straight through rather than silently dropping the record.
-        flushNow = false;
-        write(List.of(record));
-        return;
+      writeThrough = closed;
+      if (!writeThrough) {
+        buffer.add(record);
       }
-      buffer.add(record);
-      flushNow = buffer.size() >= maxBatchSize;
+      flushNow = !writeThrough && buffer.size() >= maxBatchSize;
+    }
+    if (writeThrough) {
+      // Shutting down: write straight through rather than silently dropping the record. The delegate
+      // call happens outside the lock so a slow sink cannot serialise every other caller.
+      write(List.of(record));
+      return;
     }
     if (flushNow) {
       flush();
@@ -86,8 +90,16 @@ public class BatchAuditLogStore implements AuditLogStore, AutoCloseable {
     if (records == null || records.isEmpty()) {
       return;
     }
+    boolean writeThrough;
     synchronized (lock) {
-      buffer.addAll(records);
+      writeThrough = closed;
+      if (!writeThrough) {
+        buffer.addAll(records);
+      }
+    }
+    if (writeThrough) {
+      write(records);
+      return;
     }
     flush();
   }
@@ -125,16 +137,26 @@ public class BatchAuditLogStore implements AuditLogStore, AutoCloseable {
   @Override
   public void close() {
     closed = true;
-    scheduler.shutdownNow();
+    scheduler.shutdown();
+    try {
+      // Let an in-flight flush finish; interrupting it could abort the write and drop the batch.
+      if (!scheduler.awaitTermination(flushIntervalMs + 500, TimeUnit.MILLISECONDS)) {
+        scheduler.shutdownNow();
+      }
+    } catch (InterruptedException ex) {
+      scheduler.shutdownNow();
+      Thread.currentThread().interrupt();
+    }
     flush();
   }
 
   private void flushQuietly() {
     try {
       flush();
-    } catch (RuntimeException ex) {
-      // flush() already swallows delegate failures; this is belt and braces for the scheduler.
-      log.debug("[AuditLog] background batch flush failed: {}", ex.getMessage());
+    } catch (Throwable ex) {
+      // A Throwable escaping a scheduleWithFixedDelay task cancels every future run, after which
+      // records would only be written when the batch fills. Swallow and keep the flusher alive.
+      log.warn("[AuditLog] background batch flush failed: {}", ex.toString());
     }
   }
 

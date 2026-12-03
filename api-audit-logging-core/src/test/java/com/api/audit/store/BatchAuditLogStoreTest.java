@@ -16,8 +16,10 @@ class BatchAuditLogStoreTest {
   /** Records what the delegate was asked to write. */
   private static final class RecordingStore implements AuditLogStore {
 
-    private final List<List<AuditLogRecord>> batches = new ArrayList<>();
-    private final List<AuditLogRecord> singles = new ArrayList<>();
+    private final List<List<AuditLogRecord>> batches =
+        java.util.Collections.synchronizedList(new ArrayList<>());
+    private final List<AuditLogRecord> singles =
+        java.util.Collections.synchronizedList(new ArrayList<>());
     private RuntimeException failure;
 
     @Override
@@ -126,6 +128,63 @@ class BatchAuditLogStoreTest {
     assertThat(delegate.batches).hasSize(1);
     assertThat(delegate.batches.get(0)).hasSize(3);
     store.close();
+  }
+
+  @Test
+  @DisplayName("GIVEN a closed store WHEN a record is saved THEN it is written straight through")
+  void saveAfterCloseWritesThrough() {
+    RecordingStore delegate = new RecordingStore();
+    BatchAuditLogStore store = new BatchAuditLogStore(delegate, 100, 60_000);
+    store.close();
+
+    store.save(record("late"));
+
+    assertThat(delegate.batches).hasSize(1);
+    assertThat(delegate.batches.get(0)).hasSize(1);
+  }
+
+  @Test
+  @DisplayName("GIVEN a closed store WHEN closed again THEN nothing is written twice")
+  void closeIsIdempotent() {
+    RecordingStore delegate = new RecordingStore();
+    BatchAuditLogStore store = new BatchAuditLogStore(delegate, 100, 60_000);
+    store.save(record("a"));
+
+    store.close();
+    store.close();
+
+    assertThat(delegate.batches).hasSize(1);
+    assertThat(delegate.batches.get(0)).hasSize(1);
+  }
+
+  @Test
+  @DisplayName("GIVEN concurrent writers WHEN all finish THEN every record is written exactly once")
+  void concurrentSavesAreNotLostOrDuplicated() throws InterruptedException {
+    RecordingStore delegate = new RecordingStore();
+    BatchAuditLogStore store = new BatchAuditLogStore(delegate, 10, 60_000);
+    int threads = 8;
+    int perThread = 50;
+    Thread[] workers = new Thread[threads];
+    for (int i = 0; i < threads; i++) {
+      final int index = i;
+      workers[i] =
+          new Thread(
+              () -> {
+                for (int j = 0; j < perThread; j++) {
+                  store.save(record("t" + index + "-" + j));
+                }
+              });
+      workers[i].start();
+    }
+    for (Thread worker : workers) {
+      worker.join();
+    }
+    store.close();
+
+    int written =
+        delegate.batches.stream().mapToInt(List::size).sum() + delegate.singles.size();
+    assertThat(written).isEqualTo(threads * perThread);
+    assertThat(store.bufferedCount()).isZero();
   }
 
   @Test

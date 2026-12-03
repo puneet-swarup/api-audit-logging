@@ -324,22 +324,28 @@ checklist, see the [Deployment Guide](docs/deployment-guide.md).
 
 ### Write Batching
 
-A store that can write a group of records in one statement is much cheaper per record than one
-round trip each. Batching is opt-in:
+A store that can write a group of records in one statement is much cheaper per record than one round
+trip each. Batching is a decorator, so it is opt-in and does not change the store bean itself:
 
-```yaml
-audit:
-  logging:
-    storage:
-      type: jdbc
-      batch-size: 100
-      batch-flush-ms: 200
+```java
+@Configuration
+class AuditBatchingConfig {
+
+  @Bean(destroyMethod = "close")
+  @Primary
+  BatchAuditLogStore batchAuditLogStore(JdbcAuditLogStore store) {
+    return new BatchAuditLogStore(store, 100, 200);
+  }
+}
 ```
 
-With `batch-size` at 2 or more the active store is wrapped in `BatchAuditLogStore`, which buffers
-records and hands them over in a single `saveAll` call. The JDBC store turns that into one
-`batchUpdate`; the JPA store calls `saveAll`, which Hibernate only turns into a real JDBC batch when
-the host sets:
+`@Primary` sends the async listener's `AuditLogStore` injection to the wrapper, while
+`AuditLogSearchStore`, `AuditRetentionPolicy` and the concrete store stay exactly as the storage module
+defined them — the internal search endpoint and the retention purge keep working. `destroyMethod`
+flushes whatever is still buffered on shutdown.
+
+The JDBC store turns a batch into one `batchUpdate`. The JPA store calls `saveAll`, which Hibernate
+only turns into a real JDBC batch when the host sets:
 
 ```yaml
 spring:
@@ -350,15 +356,21 @@ spring:
           batch_size: 100
 ```
 
-Two things to know before enabling it:
+Hibernate also falls back to one insert per record when the entity uses `IDENTITY` id generation, so
+for the largest write volumes the JDBC store is the better choice.
 
-- **Durability.** Buffered records are written within `batch-flush-ms`, so a crash can lose up to that
-  window. That is a deliberate trade: the records are already published asynchronously. Leave
-  `batch-size` at 1 if you need per-record durability.
-- **Failure isolation.** A failing batch is logged and dropped. It never propagates to the request
-  thread, because a broken audit sink must not break the application.
+Three things to know before enabling it:
 
-## Client Integrations
+- **Durability.** Buffered records are written within the flush interval, so a crash can lose up to
+  that window. That is a deliberate trade: the records are already published asynchronously. Use a
+  batch size of 1 if you need per-record durability.
+- **Failure granularity.** A failing batch is logged and dropped; it never reaches the request thread.
+  On JDBC the rows already executed may be committed, on JPA the whole batch rolls back.
+- **Do not wrap a store that is also your search store** unless you keep the `@Primary` arrangement
+  above — replacing the bean outright would hide its `AuditLogSearchStore` and `AuditRetentionPolicy`
+  interfaces.
+
+## Client Integrations## Client Integrations
 
 ### Feign
 
@@ -491,8 +503,6 @@ All properties use the `audit.logging` prefix.
 | `audit.logging.cleanup.enabled` | `false` | Enable scheduled retention purge across all retention-capable stores |
 | `audit.logging.cleanup.days` | `30` | Retention period for cleanup |
 | `audit.logging.cleanup.cron` | `0 0 2 * * *` | Spring cron expression for cleanup |
-| `audit.logging.storage.batch-size` | `1` | Records accumulated before the store is called once for the group; below 2 disables batching |
-| `audit.logging.storage.batch-flush-ms` | `200` | Maximum time a buffered record waits before the batch is written |
 | `audit.logging.storage.memory.max-records` | `10000` | Maximum records retained by the in-memory store; the oldest are evicted |
 | `audit.logging.storage.type` | module default | Prefer one built-in storage module: `jpa`, `jdbc`, or `memory`; use `kafka` together with Kafka settings |
 | `audit.logging.kafka.enabled` | `false` | Enable Kafka as the audit sink when the Kafka module is present |

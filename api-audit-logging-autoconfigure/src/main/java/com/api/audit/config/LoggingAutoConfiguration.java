@@ -112,52 +112,6 @@ public class LoggingAutoConfiguration {
    *
    * <p>All policies emit a WARN log on saturation to aid capacity tuning.
    */
-  /**
-   * Wraps the active store in a batching decorator when {@code audit.logging.storage.batch-size} is 2 or
-   * more.
-   *
-   * <p>A post-processor is used rather than a competing {@code @Bean} so the storage modules keep their
-   * {@code @ConditionalOnMissingBean} semantics and the bean keeps its name and type. The wrapper is
-   * registered for destruction so a shutdown flushes whatever is still buffered.
-   *
-   * @param properties the library configuration
-   * @return the post-processor
-   */
-  @Bean
-  static org.springframework.beans.factory.config.BeanPostProcessor auditStoreBatchingPostProcessor(
-      AuditLoggingProperties properties) {
-    return new AuditStoreBatchingPostProcessor(properties);
-  }
-
-  /**
-   * Applies {@link com.api.audit.store.BatchAuditLogStore} to the active store when batching is on.
-   *
-   * <p>Spring infers a {@code close()} destroy method for the bean, and the wrapper exposes one, so a
-   * shutdown flushes whatever is still buffered without any explicit registration.
-   */
-  static final class AuditStoreBatchingPostProcessor
-      implements org.springframework.beans.factory.config.BeanPostProcessor {
-
-    private final AuditLoggingProperties properties;
-
-    AuditStoreBatchingPostProcessor(AuditLoggingProperties properties) {
-      this.properties = properties;
-    }
-
-    @Override
-    public Object postProcessAfterInitialization(Object bean, String beanName) {
-      if (!(bean instanceof com.api.audit.spi.AuditLogStore store)
-          || bean instanceof com.api.audit.store.BatchAuditLogStore
-          || properties.getStorage().getBatchSize() < 2) {
-        return bean;
-      }
-      return new com.api.audit.store.BatchAuditLogStore(
-          store,
-          properties.getStorage().getBatchSize(),
-          properties.getStorage().getBatchFlushMs());
-    }
-  }
-
   @Bean(name = "logExecutor")
   public Executor logExecutor(AuditMetrics auditMetrics) {
     AuditLoggingProperties.Async asyncProps = properties.getAsync();
