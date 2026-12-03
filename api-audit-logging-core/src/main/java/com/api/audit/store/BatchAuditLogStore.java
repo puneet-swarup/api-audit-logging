@@ -168,8 +168,11 @@ public class BatchAuditLogStore implements AuditLogStore, AutoCloseable {
     try {
       delegate.saveAll(batch);
     } catch (Throwable ex) {
-      // The SPI forbids throwing into the caller, and that includes the write-through path used after
-      // close(), so Errors are swallowed here too rather than escaping into the request thread.
+      // The SPI forbids throwing into the caller, which includes the write-through path used after
+      // close(). JVM-fatal errors are the exception: swallowing those would hide unrecoverable state.
+      if (ex instanceof VirtualMachineError || ex instanceof ThreadDeath) {
+        throw (Error) ex;
+      }
       log.error("[AuditLog] failed to write a batch of {} audit record(s)", batch.size(), ex);
     }
   }

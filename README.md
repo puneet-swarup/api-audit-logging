@@ -348,8 +348,8 @@ class AuditBatchingConfig {
 
 `@Primary` sends the async listener's `AuditLogStore` injection to the wrapper, while the concrete
 store keeps its `AuditLogSearchStore` and `AuditRetentionPolicy` interfaces — the internal search
-endpoint and the retention purge keep working. Spring infers `close()` as the destroy method because
-the wrapper is `AutoCloseable`, so a shutdown flushes whatever is still buffered.
+endpoint and the retention purge keep working. Spring infers `close()` as the destroy method because the wrapper exposes a public no-arg `close()`
+(it also implements `AutoCloseable`), so a shutdown flushes whatever is still buffered.
 
 Declaring the store bean is not optional. Every storage module creates its store under
 `@ConditionalOnMissingBean(AuditLogStore.class)`, so a bean of any `AuditLogStore` type in your own
