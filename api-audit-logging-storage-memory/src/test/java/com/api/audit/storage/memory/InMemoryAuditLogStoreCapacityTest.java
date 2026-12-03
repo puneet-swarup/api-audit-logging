@@ -32,7 +32,7 @@ class InMemoryAuditLogStoreCapacityTest {
     assertThat(store.size()).isEqualTo(3);
     // The oldest must be the one that went, not merely any record.
     assertThat(
-            store.search(new AuditLogQuery()).getContent().stream()
+            store.search(AuditLogQuery.builder().size(10).build()).getContent().stream()
                 .map(AuditLogRecord::getCorrelationId))
         .containsExactly("b", "c", "d");
   }
