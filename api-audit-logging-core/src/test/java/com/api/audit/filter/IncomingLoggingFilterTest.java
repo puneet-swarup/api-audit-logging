@@ -307,7 +307,7 @@ class IncomingLoggingFilterTest {
   }
 
   @Test
-  @DisplayName("GIVEN an unaudited request WHEN the app writes via getWriter THEN the client gets it")
+  @DisplayName("GIVEN the wrapper is installed WHEN the app writes via getWriter THEN it is delivered")
   void writerBodyReachesTheClientWhenNotAudited() throws ServletException, IOException {
     MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/plain");
     MockHttpServletResponse response = new MockHttpServletResponse();

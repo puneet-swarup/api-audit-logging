@@ -186,6 +186,8 @@ class CappedCachingResponseWrapperTest {
     wrapper.getWriter().write("discarded");
 
     wrapper.reset();
+    assertThat(response.isCommitted()).isFalse();
+    wrapper.setStatus(409);
     wrapper.getWriter().write("kept");
     wrapper.flushWriter();
 
@@ -202,6 +204,7 @@ class CappedCachingResponseWrapperTest {
     writer.write("secret");
 
     wrapper.reset();
+    assertThat(response.isCommitted()).isFalse();
     writer.write("public");
     writer.flush();
 
@@ -249,6 +252,7 @@ class CappedCachingResponseWrapperTest {
     wrapper.getOutputStream().write("discarded".getBytes(StandardCharsets.UTF_8));
 
     wrapper.resetBuffer();
+    assertThat(response.isCommitted()).isFalse();
     wrapper.getOutputStream().write("kept".getBytes(StandardCharsets.UTF_8));
 
     assertThat(new String(wrapper.getContentAsByteArray(), StandardCharsets.UTF_8)).isEqualTo("kept");

@@ -23,11 +23,12 @@ import java.util.Locale;
  * and forwards every byte to the client immediately, so memory use is capped by {@code maxBytes}
  * regardless of response size.
  *
- * <p><b>Commit semantics:</b> bytes are forwarded as the application writes them, but nothing here
- * flushes the underlying response except an explicit {@link #flushBuffer()} from the application.
- * {@link #getContentAsByteArray()} drains the character encoder into the capture without committing
- * the response, so the filter can read the body from its {@code finally} block even when the
- * application failed part-way and the container still has to render an error page.
+ * <p><b>Commit semantics:</b> bytes are forwarded as the application writes them. An application
+ * calling {@code getWriter().flush()} or {@link #flushBuffer()} commits the response, as the servlet
+ * specification requires. The wrapper's own drains — {@link #flushWriter()}, {@link
+ * #getContentAsByteArray()} and the discard performed by {@code reset()} — never commit, so the filter
+ * can read the body from its {@code finally} block even when the application failed part-way and the
+ * container still has to render an error page.
  *
  * @author Puneet Swarup
  */
@@ -182,15 +183,19 @@ public class CappedCachingResponseWrapper extends HttpServletResponseWrapper {
   private void discardBufferedContent() {
     if (writer != null && outputStream != null) {
       outputStream.muted = true;
+      internalDrain = true;
       try {
         writer.flush();
       } finally {
+        internalDrain = false;
         outputStream.muted = false;
       }
     }
     captured.reset();
     totalBytes = 0;
     truncated = false;
+    // A reset may legally change the declared charset, so let the next writer pick it up again.
+    pinnedCharset = null;
   }
 
   /**
@@ -291,6 +296,9 @@ public class CappedCachingResponseWrapper extends HttpServletResponseWrapper {
 
     @Override
     public void flush() throws IOException {
+      if (muted) {
+        return;
+      }
       delegate.flush();
     }
 
