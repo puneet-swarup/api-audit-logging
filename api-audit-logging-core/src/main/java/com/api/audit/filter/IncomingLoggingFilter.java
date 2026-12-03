@@ -131,8 +131,13 @@ public class IncomingLoggingFilter extends OncePerRequestFilter {
         // client with no body at all.
         resWrap.flushWriter();
         // Phase 2 decision: the annotation interceptor has run by now, so the engine can see the
-        // AUDIT_LOG_ENABLED attribute and produce the final decision. Path rules still apply.
-        AuditDecision finalDecision = decisionEngine.decide(new ServletAuditRequest(req), path);
+        // AUDIT_LOG_ENABLED attribute and produce the final decision. When the annotation policy is
+        // disabled nothing can have changed since the first decision, so it is reused rather than
+        // recomputed for every request.
+        AuditDecision finalDecision =
+            annotationMayApply
+                ? decisionEngine.decide(new ServletAuditRequest(req), path)
+                : decision;
         if (finalDecision.isAudit()) {
           processAuditCapture(reqToUse, req, resWrap, startTime, failure, finalDecision);
         }
