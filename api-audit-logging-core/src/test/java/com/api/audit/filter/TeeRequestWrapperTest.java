@@ -66,6 +66,84 @@ class TeeRequestWrapperTest {
   }
 
   @Test
+  @DisplayName("GIVEN a delegate that returns one byte at a time WHEN read THEN the capture matches")
+  void shortReadsAreHandled() throws IOException {
+    byte[] payload = "abcdefghij".getBytes(StandardCharsets.UTF_8);
+    jakarta.servlet.ServletInputStream oneByteAtATime =
+        new jakarta.servlet.ServletInputStream() {
+          private int index;
+
+          @Override
+          public int read() {
+            return index < payload.length ? payload[index++] & 0xff : -1;
+          }
+
+          @Override
+          public int read(byte[] b, int off, int len) {
+            if (index >= payload.length) {
+              return -1;
+            }
+            b[off] = payload[index++];
+            return 1;
+          }
+
+          @Override
+          public boolean isFinished() {
+            return index >= payload.length;
+          }
+
+          @Override
+          public boolean isReady() {
+            return true;
+          }
+
+          @Override
+          public void setReadListener(jakarta.servlet.ReadListener readListener) {}
+        };
+    MockHttpServletRequest request =
+        new MockHttpServletRequest("POST", "/upload") {
+          @Override
+          public jakarta.servlet.ServletInputStream getInputStream() {
+            return oneByteAtATime;
+          }
+        };
+    TeeRequestWrapper wrapper = new TeeRequestWrapper(request, 4);
+
+    byte[] delivered = wrapper.getInputStream().readAllBytes();
+
+    assertThat(new String(delivered, StandardCharsets.UTF_8)).isEqualTo("abcdefghij");
+    assertThat(new String(wrapper.getCaptured(), StandardCharsets.UTF_8)).isEqualTo("abcd");
+    assertThat(wrapper.isTruncated()).isTrue();
+    assertThat(wrapper.getTotalRead()).isEqualTo(10);
+  }
+
+  @Test
+  @DisplayName("GIVEN a non-zero offset WHEN read THEN the captured prefix starts at that offset")
+  void readIntoAnOffsetBufferCapturesCorrectly() throws IOException {
+    TeeRequestWrapper wrapper = new TeeRequestWrapper(requestWith("abcdef"), 8);
+    byte[] target = new byte[8];
+
+    int read = wrapper.getInputStream().read(target, 2, 6);
+
+    assertThat(read).isEqualTo(6);
+    assertThat(new String(target, 2, 6, StandardCharsets.UTF_8)).isEqualTo("abcdef");
+    assertThat(new String(wrapper.getCaptured(), StandardCharsets.UTF_8)).isEqualTo("abcdef");
+  }
+
+  @Test
+  @DisplayName("GIVEN a multi-byte body cut mid-character WHEN read THEN the prefix holds whole bytes")
+  void multiByteTruncationKeepsWholeBytes() throws IOException {
+    String body = "caf\u00e9\u00e9";
+    TeeRequestWrapper wrapper =
+        new TeeRequestWrapper(requestWith(body), 4);
+
+    wrapper.getInputStream().readAllBytes();
+
+    assertThat(wrapper.isTruncated()).isTrue();
+    assertThat(wrapper.getCaptured()).hasSize(4);
+  }
+
+  @Test
   @DisplayName("GIVEN a zero cap WHEN the body is read THEN nothing is kept but all is delivered")
   void zeroCapKeepsNothing() throws IOException {
     TeeRequestWrapper wrapper = new TeeRequestWrapper(requestWith("body"), 0);

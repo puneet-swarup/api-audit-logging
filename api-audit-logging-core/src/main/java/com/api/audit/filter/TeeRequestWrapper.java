@@ -55,9 +55,28 @@ public class TeeRequestWrapper extends HttpServletRequestWrapper {
 
   @Override
   public BufferedReader getReader() throws IOException {
+    // Match what the container would have used: the declared encoding, or the servlet default when
+    // none is declared. A client controls the charset parameter, so an unusable value falls back
+    // instead of throwing an unchecked exception out of a method declared throws IOException.
     String encoding = getCharacterEncoding();
-    Charset charset = encoding == null ? StandardCharsets.UTF_8 : Charset.forName(encoding);
+    Charset charset = StandardCharsets.ISO_8859_1;
+    if (encoding != null) {
+      try {
+        charset = Charset.forName(encoding);
+      } catch (RuntimeException ex) {
+        charset = StandardCharsets.ISO_8859_1;
+      }
+    }
     return new BufferedReader(new InputStreamReader(getInputStream(), charset));
+  }
+
+  /**
+   * Returns the cap this wrapper was created with.
+   *
+   * @return the maximum number of retained body bytes
+   */
+  public int getMaxBytes() {
+    return maxBytes;
   }
 
   /**

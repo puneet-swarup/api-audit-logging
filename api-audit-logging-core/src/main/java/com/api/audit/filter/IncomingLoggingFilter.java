@@ -374,20 +374,32 @@ public class IncomingLoggingFilter extends OncePerRequestFilter {
       return "[MULTIPART] " + (params.isEmpty() ? "File Content Only" : params);
     }
 
+    if (contentType != null && contentType.toLowerCase().contains("x-www-form-urlencoded")) {
+      // The container parses these parameters off the request stream, so the wrapper never sees the
+      // bytes. Rebuilding the body from the parameter map keeps the record faithful.
+      return formatParameterMap(req.getParameterMap());
+    }
+
     if (wrappedReq instanceof TeeRequestWrapper tee) {
       String prefix = new String(tee.getCaptured(), StandardCharsets.UTF_8);
       if (tee.isTruncated()) {
+        // A prefix cut mid-character leaves replacement characters; drop them so the record does not
+        // end in a mojibake artefact.
+        prefix = prefix.replaceAll("\\uFFFD+$", "");
         return prefix
             + "\n[TRUNCATED: request body was at least "
             + tee.getTotalRead()
             + " bytes, only the first "
-            + properties.getCapture().getMaxBodySize()
+            + tee.getMaxBytes()
             + " bytes were captured]";
       }
-      if (tee.getTotalRead() == 0) {
-        return "[REQUEST BODY NOT READ BY THE APPLICATION]";
+      if (tee.getTotalRead() > 0) {
+        return prefix;
       }
-      return prefix;
+      // No bytes passed through the wrapper. That is an empty body, or one the container consumed
+      // itself (form parameters are parsed straight off the request stream), so state the fact rather
+      // than claiming the application ignored a body.
+      return "[REQUEST BODY NOT CAPTURED: no body bytes passed through the audit wrapper]";
     }
 
     if (wrappedReq instanceof EagerRequestWrapper eager) {

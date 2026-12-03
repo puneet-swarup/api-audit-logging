@@ -44,6 +44,18 @@ public final class AuditRequestAttributes {
    */
   public static final String AUDIT_LOG_DESC = "AUDIT_LOG_DESC";
 
+  /**
+   * Request attribute that used to record a body the filter declined to buffer.
+   *
+   * <p>No longer set: {@code TeeRequestWrapper} captures a bounded prefix instead of skipping the
+   * body, so the marker this attribute produced is gone. Retained for source compatibility and
+   * scheduled for removal in the next minor release.
+   *
+   * @deprecated the inbound filter no longer skips request bodies
+   */
+  @Deprecated(forRemoval = true)
+  public static final String AUDIT_LOG_BODY_SKIPPED = "AUDIT_LOG_BODY_SKIPPED";
+
 
   private AuditRequestAttributes() {
     // Utility holder — not instantiable.
