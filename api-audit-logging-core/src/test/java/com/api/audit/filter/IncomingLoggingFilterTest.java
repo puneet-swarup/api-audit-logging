@@ -269,6 +269,9 @@ class IncomingLoggingFilterTest {
     filter = buildFilter(properties);
     MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/form");
     request.setContentType("application/x-www-form-urlencoded");
+    // A declared length under the cap keeps the request off the tee path, which is the case this test
+    // is about: the container parses the parameters and the record is rebuilt from them.
+    request.setContent("user=puneet".getBytes(java.nio.charset.StandardCharsets.UTF_8));
     request.addParameter("user", "puneet");
     request.setAttribute("AUDIT_LOG_ENABLED", true);
     MockHttpServletResponse response = new MockHttpServletResponse();
