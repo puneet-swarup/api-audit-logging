@@ -179,6 +179,62 @@ class CappedCachingResponseWrapperTest {
   }
 
   @Test
+  @DisplayName("GIVEN a writer body WHEN reset twice THEN neither reset commits and only new text remains")
+  void repeatedResetIsAllowedAndKeepsOnlyNewText() throws IOException {
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    CappedCachingResponseWrapper wrapper = new CappedCachingResponseWrapper(response, 64);
+    PrintWriter writer = wrapper.getWriter();
+
+    writer.write("first");
+    wrapper.reset();
+    assertThat(response.isCommitted()).isFalse();
+    writer.write("second");
+    wrapper.reset();
+    assertThat(response.isCommitted()).isFalse();
+    writer.write("third");
+    wrapper.flushWriter();
+
+    assertThat(new String(wrapper.getContentAsByteArray(), StandardCharsets.UTF_8))
+        .isEqualTo("third");
+    assertThat(new String(response.getContentAsByteArray(), StandardCharsets.UTF_8))
+        .isEqualTo("third");
+  }
+
+  @Test
+  @DisplayName("GIVEN a writer body WHEN resetBuffer is called THEN it does not commit and drops old text")
+  void writerResetBufferDoesNotCommit() throws IOException {
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    CappedCachingResponseWrapper wrapper = new CappedCachingResponseWrapper(response, 64);
+    PrintWriter writer = wrapper.getWriter();
+    writer.write("discarded");
+
+    wrapper.resetBuffer();
+    assertThat(response.isCommitted()).isFalse();
+    writer.write("kept");
+    wrapper.flushWriter();
+
+    assertThat(new String(wrapper.getContentAsByteArray(), StandardCharsets.UTF_8)).isEqualTo("kept");
+    assertThat(new String(response.getContentAsByteArray(), StandardCharsets.UTF_8)).isEqualTo("kept");
+  }
+
+  @Test
+  @DisplayName("GIVEN non-ASCII text written after a reset THEN the record decodes with the encoder charset")
+  void nonAsciiAfterResetDecodesWithTheEncoderCharset() throws IOException {
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    response.setContentType("application/json");
+    CappedCachingResponseWrapper wrapper = new CappedCachingResponseWrapper(response, 64);
+    PrintWriter writer = wrapper.getWriter();
+    writer.write("before");
+
+    wrapper.reset();
+    writer.write("caf\u00e9 \u0928\u092e\u0938\u094d\u0924\u0947");
+    wrapper.flushWriter();
+
+    assertThat(new String(wrapper.getContentAsByteArray(), wrapper.charset()))
+        .isEqualTo("caf\u00e9 \u0928\u092e\u0938\u094d\u0924\u0947");
+  }
+
+  @Test
   @DisplayName("GIVEN a writer body WHEN the response is reset THEN pending characters are discarded")
   void resetDiscardsPendingWriterCharacters() throws IOException {
     MockHttpServletResponse response = new MockHttpServletResponse();
@@ -190,6 +246,8 @@ class CappedCachingResponseWrapperTest {
     wrapper.setStatus(409);
     wrapper.getWriter().write("kept");
     wrapper.flushWriter();
+
+    assertThat(response.getStatus()).isEqualTo(409);
 
     assertThat(new String(wrapper.getContentAsByteArray(), StandardCharsets.UTF_8)).isEqualTo("kept");
     assertThat(new String(response.getContentAsByteArray(), StandardCharsets.UTF_8)).isEqualTo("kept");

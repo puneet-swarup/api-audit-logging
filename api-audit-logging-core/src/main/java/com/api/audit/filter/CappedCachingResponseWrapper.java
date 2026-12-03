@@ -194,8 +194,8 @@ public class CappedCachingResponseWrapper extends HttpServletResponseWrapper {
     captured.reset();
     totalBytes = 0;
     truncated = false;
-    // A reset may legally change the declared charset, so let the next writer pick it up again.
-    pinnedCharset = null;
+    // pinnedCharset is deliberately kept: the encoder that will write the rest of this response is the
+    // same one, so the record must keep decoding with the charset it is actually using.
   }
 
   /**
