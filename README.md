@@ -322,6 +322,42 @@ For a complete, copy-paste reference covering every packaging style (fat JAR, WA
 Docker/Kubernetes), storage choice, configuration mechanism, schema handling, and a verification
 checklist, see the [Deployment Guide](docs/deployment-guide.md).
 
+### Write Batching
+
+A store that can write a group of records in one statement is much cheaper per record than one
+round trip each. Batching is opt-in:
+
+```yaml
+audit:
+  logging:
+    storage:
+      type: jdbc
+      batch-size: 100
+      batch-flush-ms: 200
+```
+
+With `batch-size` at 2 or more the active store is wrapped in `BatchAuditLogStore`, which buffers
+records and hands them over in a single `saveAll` call. The JDBC store turns that into one
+`batchUpdate`; the JPA store calls `saveAll`, which Hibernate only turns into a real JDBC batch when
+the host sets:
+
+```yaml
+spring:
+  jpa:
+    properties:
+      hibernate:
+        jdbc:
+          batch_size: 100
+```
+
+Two things to know before enabling it:
+
+- **Durability.** Buffered records are written within `batch-flush-ms`, so a crash can lose up to that
+  window. That is a deliberate trade: the records are already published asynchronously. Leave
+  `batch-size` at 1 if you need per-record durability.
+- **Failure isolation.** A failing batch is logged and dropped. It never propagates to the request
+  thread, because a broken audit sink must not break the application.
+
 ## Client Integrations
 
 ### Feign
@@ -455,6 +491,8 @@ All properties use the `audit.logging` prefix.
 | `audit.logging.cleanup.enabled` | `false` | Enable scheduled retention purge across all retention-capable stores |
 | `audit.logging.cleanup.days` | `30` | Retention period for cleanup |
 | `audit.logging.cleanup.cron` | `0 0 2 * * *` | Spring cron expression for cleanup |
+| `audit.logging.storage.batch-size` | `1` | Records accumulated before the store is called once for the group; below 2 disables batching |
+| `audit.logging.storage.batch-flush-ms` | `200` | Maximum time a buffered record waits before the batch is written |
 | `audit.logging.storage.memory.max-records` | `10000` | Maximum records retained by the in-memory store; the oldest are evicted |
 | `audit.logging.storage.type` | module default | Prefer one built-in storage module: `jpa`, `jdbc`, or `memory`; use `kafka` together with Kafka settings |
 | `audit.logging.kafka.enabled` | `false` | Enable Kafka as the audit sink when the Kafka module is present |

@@ -1,0 +1,151 @@
+package com.api.audit.store;
+
+import com.api.audit.model.AuditLogRecord;
+import com.api.audit.spi.AuditLogStore;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * Store decorator that writes records to the delegate in batches.
+ *
+ * <p><b>Why:</b> the async listener hands over one record at a time, so a JDBC or JPA store issues one
+ * round trip per record. At a few hundred audits per second that is a few hundred round trips. Buffering
+ * a small number of records and handing them over in one call lets a store that supports batching issue
+ * a single statement for the whole group.
+ *
+ * <p><b>Durability trade-off:</b> records are held for at most {@code flushIntervalMs} (or until
+ * {@code maxBatchSize} accumulates), so a crash can lose the records still in the buffer. That is
+ * acceptable for an asynchronous audit trail whose records are already published asynchronously, but it
+ * is a deliberate choice: set {@code maxBatchSize} to 1 to disable batching entirely.
+ *
+ * <p><b>Failure handling:</b> a delegate failure never propagates to the caller. The batch is logged
+ * and dropped, because a broken audit sink must not break the application.
+ *
+ * <p>The class is thread-safe. {@link #flush()} and {@link #close()} drain the buffer synchronously, so
+ * shutdown does not lose what is buffered.
+ *
+ * @author Puneet Swarup
+ */
+@Slf4j
+public class BatchAuditLogStore implements AuditLogStore, AutoCloseable {
+
+  private final AuditLogStore delegate;
+  private final int maxBatchSize;
+  private final long flushIntervalMs;
+  private final ScheduledExecutorService scheduler;
+  private final Object lock = new Object();
+  private final List<AuditLogRecord> buffer = new ArrayList<>();
+  private volatile boolean closed;
+
+  /**
+   * Creates the decorator.
+   *
+   * @param delegate the store that actually persists the records
+   * @param maxBatchSize records to accumulate before flushing; values below 2 disable batching
+   * @param flushIntervalMs the maximum time a buffered record waits before being written
+   */
+  public BatchAuditLogStore(AuditLogStore delegate, int maxBatchSize, long flushIntervalMs) {
+    this.delegate = delegate;
+    this.maxBatchSize = Math.max(1, maxBatchSize);
+    this.flushIntervalMs = Math.max(1, flushIntervalMs);
+    this.scheduler =
+        Executors.newSingleThreadScheduledExecutor(
+            runnable -> {
+              Thread thread = new Thread(runnable, "audit-log-batch-flush");
+              thread.setDaemon(true);
+              return thread;
+            });
+    this.scheduler.scheduleWithFixedDelay(
+        this::flushQuietly, this.flushIntervalMs, this.flushIntervalMs, TimeUnit.MILLISECONDS);
+  }
+
+  @Override
+  public void save(AuditLogRecord record) {
+    boolean flushNow;
+    synchronized (lock) {
+      if (closed) {
+        // Shutting down: write straight through rather than silently dropping the record.
+        flushNow = false;
+        write(List.of(record));
+        return;
+      }
+      buffer.add(record);
+      flushNow = buffer.size() >= maxBatchSize;
+    }
+    if (flushNow) {
+      flush();
+    }
+  }
+
+  @Override
+  public void saveAll(List<AuditLogRecord> records) {
+    if (records == null || records.isEmpty()) {
+      return;
+    }
+    synchronized (lock) {
+      buffer.addAll(records);
+    }
+    flush();
+  }
+
+  /**
+   * Writes everything currently buffered.
+   *
+   * <p>Safe to call from any thread and at any time; the buffer is drained under the same lock used by
+   * {@link #save(AuditLogRecord)}, so no record is written twice and none is skipped.
+   */
+  public void flush() {
+    List<AuditLogRecord> batch;
+    synchronized (lock) {
+      if (buffer.isEmpty()) {
+        return;
+      }
+      batch = new ArrayList<>(buffer);
+      buffer.clear();
+    }
+    write(batch);
+  }
+
+  /**
+   * Returns how many records are currently buffered. Intended for tests and diagnostics.
+   *
+   * @return the buffered record count
+   */
+  public int bufferedCount() {
+    synchronized (lock) {
+      return buffer.size();
+    }
+  }
+
+  /** Flushes the remaining records and stops the background flusher. */
+  @Override
+  public void close() {
+    closed = true;
+    scheduler.shutdownNow();
+    flush();
+  }
+
+  private void flushQuietly() {
+    try {
+      flush();
+    } catch (RuntimeException ex) {
+      // flush() already swallows delegate failures; this is belt and braces for the scheduler.
+      log.debug("[AuditLog] background batch flush failed: {}", ex.getMessage());
+    }
+  }
+
+  private void write(List<AuditLogRecord> batch) {
+    try {
+      delegate.saveAll(batch);
+    } catch (RuntimeException ex) {
+      log.error(
+          "[AuditLog] failed to write a batch of {} audit record(s): {}",
+          batch.size(),
+          ex.getMessage());
+    }
+  }
+}

@@ -281,8 +281,55 @@ public class AuditLoggingProperties {
             "audit.logging.storage.type must be one of: jpa, jdbc, memory, kafka, file, stdout")
     private String type;
 
+    /**
+     * Number of records to accumulate before handing them to the store in one call. Values below 2
+     * disable batching.
+     */
+    @Min(1)
+    private int batchSize = 1;
+
+    /** Maximum time a buffered record waits before the batch is written. */
+    @Min(1)
+    private long batchFlushMs = 200;
+
     /** In-memory store settings. */
     @NestedConfigurationProperty private Memory memory = new Memory();
+
+    /**
+     * Returns the batch size.
+     *
+     * @return the number of records accumulated before a write
+     */
+    public int getBatchSize() {
+      return batchSize;
+    }
+
+    /**
+     * Sets the batch size.
+     *
+     * @param batchSize records per batch; below 2 disables batching
+     */
+    public void setBatchSize(int batchSize) {
+      this.batchSize = batchSize;
+    }
+
+    /**
+     * Returns the batch flush interval in milliseconds.
+     *
+     * @return the maximum buffering time
+     */
+    public long getBatchFlushMs() {
+      return batchFlushMs;
+    }
+
+    /**
+     * Sets the batch flush interval.
+     *
+     * @param batchFlushMs the maximum buffering time in milliseconds
+     */
+    public void setBatchFlushMs(long batchFlushMs) {
+      this.batchFlushMs = batchFlushMs;
+    }
 
     /** Settings for {@code storage.type=memory}. */
     public static class Memory {
