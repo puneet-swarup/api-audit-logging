@@ -49,7 +49,11 @@ import org.springframework.util.StringUtils;
 public class PathAuditPolicy implements AuditPolicy {
 
   private final boolean enabled;
+  private static final int DECISION_CACHE_MAX_ENTRIES = 2048;
+
   private final AntPathMatcher antMatcher = new AntPathMatcher();
+  private final java.util.concurrent.ConcurrentHashMap<String, Optional<AuditDecision>>
+      decisionCache = new java.util.concurrent.ConcurrentHashMap<>();
   private final List<CompiledRule> rules;
 
   /**
@@ -87,6 +91,23 @@ public class PathAuditPolicy implements AuditPolicy {
     }
 
     String method = request.getMethod();
+    // A path rule decision depends only on (method, path), so it is memoised: without this every rule
+    // re-runs its matcher twice per request (once before the chain, once after).
+    String cacheKey = method + ' ' + path;
+    Optional<AuditDecision> cached = decisionCache.get(cacheKey);
+    if (cached != null) {
+      return cached;
+    }
+    Optional<AuditDecision> decision = decideUncached(method, path);
+    if (decisionCache.size() >= DECISION_CACHE_MAX_ENTRIES) {
+      // Cheap guard against unbounded growth on high-cardinality paths.
+      decisionCache.clear();
+    }
+    decisionCache.put(cacheKey, decision);
+    return decision;
+  }
+
+  private Optional<AuditDecision> decideUncached(String method, String path) {
     List<CompiledRule> matches = new ArrayList<>();
     for (CompiledRule rule : rules) {
       if (rule.matches(path, method)) {

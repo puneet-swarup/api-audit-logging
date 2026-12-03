@@ -55,6 +55,11 @@
   at all (chunked / HTTP/2), so a client cannot force an unbounded allocation; those records carry a
   `[REQUEST BODY NOT CAPTURED: ...]` marker instead of the previous `[REQUEST TOO LARGE: ...]`.
   PATCH request bodies are now captured as well
+- Path-based decisions are memoised per (method, path), and the filter reuses its first decision when
+  the annotation policy is disabled, so rules are no longer matched twice per request
+- The in-memory store is bounded: `audit.logging.storage.memory.max-records` (default 10000) caps
+  retention and evicts the oldest records. It also replaces `CopyOnWriteArrayList`, which copied the
+  whole array on every save, with a lock-guarded deque
 - Refreshed the roadmap: WebFlux inbound capture and the shipped Testcontainers coverage moved to
   Delivered, and the remaining items were re-scoped
 

@@ -455,6 +455,7 @@ All properties use the `audit.logging` prefix.
 | `audit.logging.cleanup.enabled` | `false` | Enable scheduled retention purge across all retention-capable stores |
 | `audit.logging.cleanup.days` | `30` | Retention period for cleanup |
 | `audit.logging.cleanup.cron` | `0 0 2 * * *` | Spring cron expression for cleanup |
+| `audit.logging.storage.memory.max-records` | `10000` | Maximum records retained by the in-memory store; the oldest are evicted |
 | `audit.logging.storage.type` | module default | Prefer one built-in storage module: `jpa`, `jdbc`, or `memory`; use `kafka` together with Kafka settings |
 | `audit.logging.kafka.enabled` | `false` | Enable Kafka as the audit sink when the Kafka module is present |
 | `audit.logging.kafka.topic` | `api-audit-logs` | Kafka topic for audit records |

@@ -9,7 +9,9 @@ import com.api.audit.spi.AuditRetentionPolicy;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -27,12 +29,51 @@ import lombok.extern.slf4j.Slf4j;
 public class InMemoryAuditLogStore
     implements AuditLogStore, AuditLogSearchStore, AuditRetentionPolicy {
 
-  private final List<AuditLogRecord> records = new CopyOnWriteArrayList<>();
+  /** Default cap: enough for demos, tests and short-lived windows, small enough to be safe. */
+  public static final int DEFAULT_MAX_RECORDS = 10_000;
 
-  /** Stores a record in process memory. */
+  private final int maxRecords;
+  private final Deque<AuditLogRecord> records = new ArrayDeque<>();
+  private final Object lock = new Object();
+
+  /** Creates a store that keeps at most {@value #DEFAULT_MAX_RECORDS} records. */
+  public InMemoryAuditLogStore() {
+    this(DEFAULT_MAX_RECORDS);
+  }
+
+  /**
+   * Creates a store with an explicit cap.
+   *
+   * <p>Oldest records are evicted once the cap is reached. The store is for demos, tests and short
+   * windows, so an unbounded buffer would simply be an out-of-memory bug waiting for a long-running
+   * process.
+   *
+   * @param maxRecords the maximum number of records to retain; must be positive
+   */
+  public InMemoryAuditLogStore(int maxRecords) {
+    this.maxRecords = Math.max(1, maxRecords);
+  }
+
+  /**
+   * Returns how many records are currently retained.
+   *
+   * @return the retained record count
+   */
+  public int size() {
+    synchronized (lock) {
+      return records.size();
+    }
+  }
+
+  /** Stores a record in process memory, evicting the oldest when the cap is reached. */
   @Override
   public void save(AuditLogRecord record) {
-    records.add(record);
+    synchronized (lock) {
+      records.addLast(record);
+      while (records.size() > maxRecords) {
+        records.removeFirst();
+      }
+    }
   }
 
   /**
@@ -43,17 +84,24 @@ public class InMemoryAuditLogStore
    */
   @Override
   public long purgeBefore(java.time.LocalDateTime cutoff) {
-    int before = records.size();
-    records.removeIf(
-        record -> record.getTimestamp() != null && record.getTimestamp().isBefore(cutoff));
-    return before - records.size();
+    synchronized (lock) {
+      int before = records.size();
+      records.removeIf(
+          record -> record.getTimestamp() != null && record.getTimestamp().isBefore(cutoff));
+      return before - records.size();
+    }
   }
 
   /** Searches in-memory records using the framework-neutral query contract. */
   @Override
   public AuditLogPage<AuditLogRecord> search(AuditLogQuery query) {
+    List<AuditLogRecord> snapshot;
+    synchronized (lock) {
+      snapshot = new ArrayList<>(records);
+    }
+
     List<AuditLogRecord> filtered =
-        records.stream()
+        snapshot.stream()
             .filter(
                 r ->
                     query.getCorrelationId() == null
@@ -123,6 +171,8 @@ public class InMemoryAuditLogStore
 
   /** Clears all records. Intended for tests and demo reset flows. */
   public void clear() {
-    records.clear();
+    synchronized (lock) {
+      records.clear();
+    }
   }
 }
