@@ -27,8 +27,12 @@ class BatchAuditLogStoreTest {
       singles.add(record);
     }
 
+    private final java.util.concurrent.atomic.AtomicInteger writeCalls =
+        new java.util.concurrent.atomic.AtomicInteger();
+
     @Override
     public void saveAll(List<AuditLogRecord> records) {
+      writeCalls.incrementAndGet();
       if (failure != null) {
         throw failure;
       }
@@ -153,6 +157,7 @@ class BatchAuditLogStoreTest {
     store.close();
     store.close();
 
+    assertThat(delegate.writeCalls).hasValue(1);
     assertThat(delegate.batches).hasSize(1);
     assertThat(delegate.batches.get(0)).hasSize(1);
   }
@@ -161,7 +166,7 @@ class BatchAuditLogStoreTest {
   @DisplayName("GIVEN concurrent writers WHEN all finish THEN every record is written exactly once")
   void concurrentSavesAreNotLostOrDuplicated() throws InterruptedException {
     RecordingStore delegate = new RecordingStore();
-    BatchAuditLogStore store = new BatchAuditLogStore(delegate, 10, 60_000);
+    BatchAuditLogStore store = new BatchAuditLogStore(delegate, 10, 5);
     int threads = 8;
     int perThread = 50;
     Thread[] workers = new Thread[threads];
@@ -181,9 +186,18 @@ class BatchAuditLogStoreTest {
     }
     store.close();
 
-    int written =
-        delegate.batches.stream().mapToInt(List::size).sum() + delegate.singles.size();
-    assertThat(written).isEqualTo(threads * perThread);
+    List<String> written = new ArrayList<>();
+    synchronized (delegate.batches) {
+      for (List<AuditLogRecord> batch : delegate.batches) {
+        batch.forEach(r -> written.add(r.getCorrelationId()));
+      }
+    }
+    synchronized (delegate.singles) {
+      delegate.singles.forEach(r -> written.add(r.getCorrelationId()));
+    }
+    // Identity, not just count: a duplicate plus a loss must not cancel out.
+    assertThat(written).hasSize(threads * perThread);
+    assertThat(written).doesNotHaveDuplicates();
     assertThat(store.bufferedCount()).isZero();
   }
 

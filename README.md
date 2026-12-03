@@ -331,7 +331,14 @@ trip each. Batching is a decorator, so it is opt-in and does not change the stor
 @Configuration
 class AuditBatchingConfig {
 
-  @Bean(destroyMethod = "close")
+  // Declare the store yourself: the storage modules back off when any AuditLogStore bean exists, so
+  // the auto-configured store would not be created for the wrapper to depend on.
+  @Bean
+  JdbcAuditLogStore jdbcAuditLogStore(JdbcTemplate jdbcTemplate) {
+    return new JdbcAuditLogStore(jdbcTemplate);
+  }
+
+  @Bean
   @Primary
   BatchAuditLogStore batchAuditLogStore(JdbcAuditLogStore store) {
     return new BatchAuditLogStore(store, 100, 200);
@@ -339,10 +346,14 @@ class AuditBatchingConfig {
 }
 ```
 
-`@Primary` sends the async listener's `AuditLogStore` injection to the wrapper, while
-`AuditLogSearchStore`, `AuditRetentionPolicy` and the concrete store stay exactly as the storage module
-defined them — the internal search endpoint and the retention purge keep working. `destroyMethod`
-flushes whatever is still buffered on shutdown.
+`@Primary` sends the async listener's `AuditLogStore` injection to the wrapper, while the concrete
+store keeps its `AuditLogSearchStore` and `AuditRetentionPolicy` interfaces — the internal search
+endpoint and the retention purge keep working. Spring infers `close()` as the destroy method because
+the wrapper is `AutoCloseable`, so a shutdown flushes whatever is still buffered.
+
+Declaring the store bean is not optional. Every storage module creates its store under
+`@ConditionalOnMissingBean(AuditLogStore.class)`, so a bean of any `AuditLogStore` type in your own
+configuration suppresses it — leaving the wrapper's constructor parameter unresolvable.
 
 The JDBC store turns a batch into one `batchUpdate`. The JPA store calls `saveAll`, which Hibernate
 only turns into a real JDBC batch when the host sets:
@@ -370,7 +381,7 @@ Three things to know before enabling it:
   above — replacing the bean outright would hide its `AuditLogSearchStore` and `AuditRetentionPolicy`
   interfaces.
 
-## Client Integrations## Client Integrations
+## Client Integrations
 
 ### Feign
 

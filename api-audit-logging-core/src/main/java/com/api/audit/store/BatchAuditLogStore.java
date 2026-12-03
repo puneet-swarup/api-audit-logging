@@ -20,7 +20,8 @@ import lombok.extern.slf4j.Slf4j;
  * <p><b>Durability trade-off:</b> records are held for at most {@code flushIntervalMs} (or until
  * {@code maxBatchSize} accumulates), so a crash can lose the records still in the buffer. That is
  * acceptable for an asynchronous audit trail whose records are already published asynchronously, but it
- * is a deliberate choice: set {@code maxBatchSize} to 1 to disable batching entirely.
+ * is a deliberate choice: a {@code maxBatchSize} of 1 flushes on every save, so a record is never held
+ * in the buffer.
  *
  * <p><b>Failure handling:</b> a delegate failure never propagates to the caller. The batch is logged
  * and dropped, because a broken audit sink must not break the application.
@@ -32,6 +33,9 @@ import lombok.extern.slf4j.Slf4j;
  */
 @Slf4j
 public class BatchAuditLogStore implements AuditLogStore, AutoCloseable {
+
+  /** How long {@link #close()} waits for an in-flight batch write before giving up on it. */
+  private static final long SHUTDOWN_GRACE_MS = 10_000;
 
   private final AuditLogStore delegate;
   private final int maxBatchSize;
@@ -140,7 +144,7 @@ public class BatchAuditLogStore implements AuditLogStore, AutoCloseable {
     scheduler.shutdown();
     try {
       // Let an in-flight flush finish; interrupting it could abort the write and drop the batch.
-      if (!scheduler.awaitTermination(flushIntervalMs + 500, TimeUnit.MILLISECONDS)) {
+      if (!scheduler.awaitTermination(SHUTDOWN_GRACE_MS, TimeUnit.MILLISECONDS)) {
         scheduler.shutdownNow();
       }
     } catch (InterruptedException ex) {
@@ -156,18 +160,17 @@ public class BatchAuditLogStore implements AuditLogStore, AutoCloseable {
     } catch (Throwable ex) {
       // A Throwable escaping a scheduleWithFixedDelay task cancels every future run, after which
       // records would only be written when the batch fills. Swallow and keep the flusher alive.
-      log.warn("[AuditLog] background batch flush failed: {}", ex.toString());
+      log.warn("[AuditLog] background batch flush failed", ex);
     }
   }
 
   private void write(List<AuditLogRecord> batch) {
     try {
       delegate.saveAll(batch);
-    } catch (RuntimeException ex) {
-      log.error(
-          "[AuditLog] failed to write a batch of {} audit record(s): {}",
-          batch.size(),
-          ex.getMessage());
+    } catch (Throwable ex) {
+      // The SPI forbids throwing into the caller, and that includes the write-through path used after
+      // close(), so Errors are swallowed here too rather than escaping into the request thread.
+      log.error("[AuditLog] failed to write a batch of {} audit record(s)", batch.size(), ex);
     }
   }
 }
