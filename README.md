@@ -322,6 +322,65 @@ For a complete, copy-paste reference covering every packaging style (fat JAR, WA
 Docker/Kubernetes), storage choice, configuration mechanism, schema handling, and a verification
 checklist, see the [Deployment Guide](docs/deployment-guide.md).
 
+### Write Batching
+
+A store that can write a group of records in one statement is much cheaper per record than one round
+trip each. Batching is a decorator, so it is opt-in and does not change the store bean itself:
+
+```java
+@Configuration
+class AuditBatchingConfig {
+
+  // Declare the store yourself: the storage modules back off when any AuditLogStore bean exists, so
+  // the auto-configured store would not be created for the wrapper to depend on.
+  @Bean
+  JdbcAuditLogStore jdbcAuditLogStore(JdbcTemplate jdbcTemplate) {
+    return new JdbcAuditLogStore(jdbcTemplate);
+  }
+
+  @Bean
+  @Primary
+  BatchAuditLogStore batchAuditLogStore(JdbcAuditLogStore store) {
+    return new BatchAuditLogStore(store, 100, 200);
+  }
+}
+```
+
+`@Primary` sends the async listener's `AuditLogStore` injection to the wrapper, while the concrete
+store keeps its `AuditLogSearchStore` and `AuditRetentionPolicy` interfaces — the internal search
+endpoint and the retention purge keep working. Spring infers `close()` as the destroy method because the wrapper exposes a public no-arg `close()`
+(it also implements `AutoCloseable`), so a shutdown flushes whatever is still buffered.
+
+Declaring the store bean is not optional. Every storage module creates its store under
+`@ConditionalOnMissingBean(AuditLogStore.class)`, so a bean of any `AuditLogStore` type in your own
+configuration suppresses it — leaving the wrapper's constructor parameter unresolvable.
+
+The JDBC store turns a batch into one `batchUpdate`. The JPA store calls `saveAll`, which Hibernate
+only turns into a real JDBC batch when the host sets:
+
+```yaml
+spring:
+  jpa:
+    properties:
+      hibernate:
+        jdbc:
+          batch_size: 100
+```
+
+Hibernate also falls back to one insert per record when the entity uses `IDENTITY` id generation, so
+for the largest write volumes the JDBC store is the better choice.
+
+Three things to know before enabling it:
+
+- **Durability.** Buffered records are written within the flush interval, so a crash can lose up to
+  that window. That is a deliberate trade: the records are already published asynchronously. Use a
+  batch size of 1 if you need per-record durability.
+- **Failure granularity.** A failing batch is logged and dropped; it never reaches the request thread.
+  On JDBC the rows already executed may be committed, on JPA the whole batch rolls back.
+- **Do not wrap a store that is also your search store** unless you keep the `@Primary` arrangement
+  above — replacing the bean outright would hide its `AuditLogSearchStore` and `AuditRetentionPolicy`
+  interfaces.
+
 ## Client Integrations
 
 ### Feign

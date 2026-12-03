@@ -32,6 +32,23 @@ public class JpaAuditLogStore implements AuditLogStore, AuditRetentionPolicy {
   }
 
   /**
+   * Saves a group of records through {@code saveAll}.
+   *
+   * <p>Hibernate still needs {@code spring.jpa.properties.hibernate.jdbc.batch_size} set on the host to
+   * turn this into one statement; see the README.
+   *
+   * @param records the records to save
+   */
+  @Override
+  public void saveAll(java.util.List<AuditLogRecord> records) {
+    if (records == null || records.isEmpty()) {
+      return;
+    }
+    var entities = records.stream().map(this::toEntity).toList();
+    repository.saveAll(entities);
+  }
+
+  /**
    * Deletes records captured before the cutoff.
    *
    * @param cutoff the exclusive upper bound on record timestamp

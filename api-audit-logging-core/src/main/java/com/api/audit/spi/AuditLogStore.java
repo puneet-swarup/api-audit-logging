@@ -47,4 +47,22 @@ public interface AuditLogStore {
    * @param record the fully assembled, already-masked audit record; never {@code null}
    */
   void save(AuditLogRecord record);
+
+  /**
+   * Persists a group of audit records.
+   *
+   * <p>The default implementation calls {@link #save(AuditLogRecord)} for each record. Stores that can
+   * write a group more cheaply — a JDBC batch, a JPA {@code saveAll} — override this, which is what
+   * {@link com.api.audit.store.BatchAuditLogStore} relies on.
+   *
+   * @param records the records to persist; {@code null} or empty is a no-op
+   */
+  default void saveAll(java.util.List<AuditLogRecord> records) {
+    if (records == null) {
+      return;
+    }
+    for (AuditLogRecord record : records) {
+      save(record);
+    }
+  }
 }

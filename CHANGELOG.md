@@ -60,6 +60,11 @@
 - The in-memory store is bounded: `audit.logging.storage.memory.max-records` (default 10000) caps
   retention and evicts the oldest records. It also replaces `CopyOnWriteArrayList`, which copied the
   whole array on every save, with a lock-guarded deque
+- Added `AuditLogStore.saveAll(...)` (a looping default, so existing custom stores are unaffected) and
+  `BatchAuditLogStore`, a decorator that buffers records and writes them in one call. The JDBC store now
+  issues a single `batchUpdate` per batch and the JPA store calls `saveAll`. Batching is opt-in: wrap
+  the store in a `@Primary` bean as shown in the README, which keeps the store's search and retention
+  interfaces intact
 - Refreshed the roadmap: WebFlux inbound capture and the shipped Testcontainers coverage moved to
   Delivered, and the remaining items were re-scoped
 

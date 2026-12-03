@@ -46,38 +46,65 @@ public class JdbcAuditLogStore implements AuditLogStore, AuditLogSearchStore, Au
 
   private final JdbcTemplate jdbcTemplate;
 
+  private static final String INSERT_SQL =
+      """
+      INSERT INTO api_audit_log
+      (schema_version, service_name, type, method, description, url, query_string, request_headers,
+       response_headers, request_body, response_body, http_status, duration, correlation_id,
+       client_ip, user_agent, principal_name, error_type, error_message, tags, timestamp)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      """;
+
   /** Persists one audit record using a simple insert statement. */
   @Override
   public void save(AuditLogRecord record) {
-    jdbcTemplate.update(
-        """
-        INSERT INTO api_audit_log
-        (schema_version, service_name, type, method, description, url, query_string, request_headers,
-         response_headers, request_body, response_body, http_status, duration, correlation_id,
-         client_ip, user_agent, principal_name, error_type, error_message, tags, timestamp)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        record.getSchemaVersion(),
-        record.getServiceName(),
-        record.getType(),
-        record.getMethod(),
-        record.getDescription(),
-        record.getUrl(),
-        record.getQueryString(),
-        record.getRequestHeaders(),
-        record.getResponseHeaders(),
-        record.getRequestBody(),
-        record.getResponseBody(),
-        record.getHttpStatus(),
-        record.getDuration(),
-        record.getCorrelationId(),
-        record.getClientIp(),
-        record.getUserAgent(),
-        record.getPrincipalName(),
-        record.getErrorType(),
-        record.getErrorMessage(),
-        serializeTags(record.getTags()),
-        Timestamp.valueOf(record.getTimestamp()));
+    jdbcTemplate.update(INSERT_SQL, toParams(record));
+  }
+
+  /**
+   * Inserts a group of records as one JDBC batch.
+   *
+   * <p>A single {@code batchUpdate} turns N round trips into one, which is what makes
+   * {@link com.api.audit.store.BatchAuditLogStore} worth enabling.
+   *
+   * @param records the records to insert
+   */
+  @Override
+  public void saveAll(java.util.List<AuditLogRecord> records) {
+    if (records == null || records.isEmpty()) {
+      return;
+    }
+    java.util.List<Object[]> batch = new java.util.ArrayList<>(records.size());
+    for (AuditLogRecord record : records) {
+      batch.add(toParams(record));
+    }
+    jdbcTemplate.batchUpdate(INSERT_SQL, batch);
+  }
+
+  private Object[] toParams(AuditLogRecord record) {
+    return new Object[] {
+      record.getSchemaVersion(),
+      record.getServiceName(),
+      record.getType(),
+      record.getMethod(),
+      record.getDescription(),
+      record.getUrl(),
+      record.getQueryString(),
+      record.getRequestHeaders(),
+      record.getResponseHeaders(),
+      record.getRequestBody(),
+      record.getResponseBody(),
+      record.getHttpStatus(),
+      record.getDuration(),
+      record.getCorrelationId(),
+      record.getClientIp(),
+      record.getUserAgent(),
+      record.getPrincipalName(),
+      record.getErrorType(),
+      record.getErrorMessage(),
+      serializeTags(record.getTags()),
+      Timestamp.valueOf(record.getTimestamp())
+    };
   }
 
   /**
