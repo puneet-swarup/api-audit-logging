@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
+import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -92,6 +93,81 @@ class CappedCachingResponseWrapperTest {
     wrapper.getWriter();
 
     assertThatThrownBy(wrapper::getOutputStream).isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  @DisplayName("GIVEN getWriter is called twice WHEN used THEN both calls return the same writer")
+  void repeatedGetWriterReturnsTheSameWriter() throws IOException {
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    CappedCachingResponseWrapper wrapper = new CappedCachingResponseWrapper(response, 64);
+
+    PrintWriter first = wrapper.getWriter();
+    PrintWriter second = wrapper.getWriter();
+    second.write("ok");
+
+    assertThat(second).isSameAs(first);
+    assertThat(new String(response.getContentAsByteArray(), StandardCharsets.UTF_8)).isEqualTo("ok");
+  }
+
+  @Test
+  @DisplayName("GIVEN a writer WHEN the capture is read without an explicit flush THEN it is complete")
+  void captureIsCompleteWithoutExplicitFlush() throws IOException {
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    CappedCachingResponseWrapper wrapper = new CappedCachingResponseWrapper(response, 64);
+    wrapper.getWriter().write("0123456789ABCDEFGHIJ");
+
+    assertThat(new String(wrapper.getContentAsByteArray(), StandardCharsets.UTF_8))
+        .isEqualTo("0123456789ABCDEFGHIJ");
+  }
+
+  @Test
+  @DisplayName("GIVEN a charset-less text response WHEN written THEN UTF-8 is declared on the response")
+  void charsetIsDeclaredWhenTheApplicationDidNotSetOne() throws IOException {
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    response.setContentType("text/plain");
+    CappedCachingResponseWrapper wrapper = new CappedCachingResponseWrapper(response, 64);
+
+    wrapper.getWriter().write("caf\u00e9");
+
+    assertThat(response.getCharacterEncoding()).isEqualToIgnoringCase("UTF-8");
+    assertThat(new String(response.getContentAsByteArray(), StandardCharsets.UTF_8))
+        .isEqualTo("caf\u00e9");
+  }
+
+  @Test
+  @DisplayName("GIVEN getOutputStream was used WHEN getWriter is called THEN it fails")
+  void streamThenWriterIsRejected() throws IOException {
+    CappedCachingResponseWrapper wrapper =
+        new CappedCachingResponseWrapper(new MockHttpServletResponse(), 16);
+    wrapper.getOutputStream();
+
+    assertThatThrownBy(wrapper::getWriter).isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  @DisplayName("GIVEN a zero cap WHEN a single byte is written THEN it is still flagged truncated")
+  void zeroCapWithSingleByteWriteIsTruncated() throws IOException {
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    CappedCachingResponseWrapper wrapper = new CappedCachingResponseWrapper(response, 0);
+
+    wrapper.getOutputStream().write('x');
+
+    assertThat(wrapper.getContentAsByteArray()).isEmpty();
+    assertThat(wrapper.isTruncated()).isTrue();
+    assertThat(response.getContentAsByteArray()).hasSize(1);
+  }
+
+  @Test
+  @DisplayName("GIVEN reset() WHEN more bytes are written THEN the discarded body is not captured")
+  void resetClearsTheCapture() throws IOException {
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    CappedCachingResponseWrapper wrapper = new CappedCachingResponseWrapper(response, 32);
+    wrapper.getOutputStream().write("discarded".getBytes(StandardCharsets.UTF_8));
+
+    wrapper.reset();
+    wrapper.getOutputStream().write("kept".getBytes(StandardCharsets.UTF_8));
+
+    assertThat(new String(wrapper.getContentAsByteArray(), StandardCharsets.UTF_8)).isEqualTo("kept");
   }
 
   @Test

@@ -188,10 +188,20 @@ public class IncomingLoggingFilter extends OncePerRequestFilter {
     boolean isMultipart =
         contentType != null && contentType.toLowerCase().contains("multipart/form-data");
     boolean isUpload =
-        isMultipart || "POST".equalsIgnoreCase(method) || "PUT".equalsIgnoreCase(method);
+        isMultipart
+            || "POST".equalsIgnoreCase(method)
+            || "PUT".equalsIgnoreCase(method)
+            || "PATCH".equalsIgnoreCase(method);
     if (isUpload && !isMultipart) {
       long declaredLength = req.getContentLengthLong();
       int maxBodySize = properties.getCapture().getMaxBodySize();
+      if (declaredLength < 0) {
+        // Chunked or HTTP/2 request without Content-Length: the body could be any size, and buffering
+        // it is exactly the unbounded allocation this filter must avoid. A client controls this
+        // header, so it cannot be used as the only defence.
+        req.setAttribute(AuditRequestAttributes.AUDIT_LOG_BODY_SKIPPED, -1L);
+        return req;
+      }
       if (declaredLength > maxBodySize) {
         // Buffering this body would cost max(declaredLength) of heap for a record that can only keep
         // maxBodySize bytes. Leave the stream untouched so the application still reads it normally
@@ -355,9 +365,13 @@ public class IncomingLoggingFilter extends OncePerRequestFilter {
     }
 
     Object skippedLength = req.getAttribute(AuditRequestAttributes.AUDIT_LOG_BODY_SKIPPED);
-    if (skippedLength != null) {
+    if (skippedLength instanceof Long length) {
+      if (length < 0) {
+        return "[REQUEST BODY NOT CAPTURED: length was not declared, so an unbounded body is not"
+            + " buffered]";
+      }
       return "[REQUEST BODY NOT CAPTURED: "
-          + skippedLength
+          + length
           + " bytes exceeds the "
           + properties.getCapture().getMaxBodySize()
           + " byte capture limit]";
@@ -398,6 +412,9 @@ public class IncomingLoggingFilter extends OncePerRequestFilter {
 
     String body = new String(resWrap.getContentAsByteArray(), StandardCharsets.UTF_8);
     if (resWrap.isTruncated()) {
+      // The retained prefix can end mid-character; drop the replacement characters that produces so
+      // the record never ends in a mojibake artefact.
+      body = body.replaceAll("\uFFFD+$", "");
       return body
           + "\n[TRUNCATED: response body was "
           + resWrap.getContentSize()

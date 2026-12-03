@@ -490,9 +490,21 @@ All properties use the `audit.logging` prefix.
   application reads the stream normally and the record carries
   `[REQUEST BODY NOT CAPTURED: 52428800 bytes exceeds the 1048576 byte capture limit]`.
 
+Bodies whose length is not declared (chunked transfer encoding, or HTTP/2 without `Content-Length`)
+are also not buffered, because a client controls that header and an unbounded allocation is exactly
+what this limit exists to prevent. Those records carry
+`[REQUEST BODY NOT CAPTURED: length was not declared, so an unbounded body is not buffered]`.
+
 The intent is that enabling auditing on an endpoint can never turn a large upload or download into an
 out-of-memory risk. If you need the full body of a specific endpoint, raise `max-body-size` for that
 service and keep the endpoint out of the audit rules otherwise.
+
+**Behaviour change when upgrading:** the response is now committed as it is written rather than at the
+end of the request. A controller that fails halfway through writing a body has already sent those bytes,
+so the container cannot replace the response with an error page — the client sees the truncated body
+with the original status. That matches an unwrapped response; it differs from the previous buffered
+behaviour on audited paths. A truncated response body in a record is not valid JSON: it ends with the
+`[TRUNCATED: ...]` marker by design.
 
 ### Path Controls
 

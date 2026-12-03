@@ -53,21 +53,33 @@ public class CappedCachingResponseWrapper extends HttpServletResponseWrapper {
     if (writer != null) {
       throw new IllegalStateException("getWriter() has already been called on this response");
     }
-    if (outputStream == null) {
-      outputStream = new CappedOutputStream(super.getOutputStream());
-    }
-    return outputStream;
+    return stream();
   }
 
   @Override
   public PrintWriter getWriter() throws IOException {
+    // The servlet contract requires repeated getWriter() calls to return the same writer, so the
+    // cached instance is returned before the exclusivity check runs.
+    if (writer != null) {
+      return writer;
+    }
     if (outputStream != null) {
       throw new IllegalStateException("getOutputStream() has already been called on this response");
     }
-    if (writer == null) {
-      writer = new PrintWriter(new OutputStreamWriter(getOutputStream(), charset()), false);
+    if (getCharacterEncoding() == null) {
+      // Keep the bytes and the Content-Type charset in agreement; the container would have done
+      // this for its own writer.
+      super.setCharacterEncoding(StandardCharsets.UTF_8.name());
     }
+    writer = new PrintWriter(new OutputStreamWriter(stream(), charset()), false);
     return writer;
+  }
+
+  private ServletOutputStream stream() throws IOException {
+    if (outputStream == null) {
+      outputStream = new CappedOutputStream(super.getOutputStream());
+    }
+    return outputStream;
   }
 
   @Override
@@ -83,10 +95,18 @@ public class CappedCachingResponseWrapper extends HttpServletResponseWrapper {
 
   @Override
   public void resetBuffer() {
-    super.resetBuffer();
     captured.reset();
     totalBytes = 0;
     truncated = false;
+    super.resetBuffer();
+  }
+
+  @Override
+  public void reset() {
+    captured.reset();
+    totalBytes = 0;
+    truncated = false;
+    super.reset();
   }
 
   /**
@@ -95,6 +115,12 @@ public class CappedCachingResponseWrapper extends HttpServletResponseWrapper {
    * @return the retained body prefix
    */
   public byte[] getContentAsByteArray() {
+    // A PrintWriter buffers up to several kilobytes inside its OutputStreamWriter, so the capture is
+    // incomplete until the writer is flushed. Flushing here keeps the record faithful without the
+    // caller having to know which API the application used.
+    if (writer != null) {
+      writer.flush();
+    }
     return captured.toByteArray();
   }
 

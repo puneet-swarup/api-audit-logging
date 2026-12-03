@@ -219,6 +219,47 @@ class IncomingLoggingFilterTest {
   }
 
   @Test
+  @DisplayName("GIVEN a request without a declared length WHEN audited THEN the body is not buffered")
+  void undeclaredLengthBodyIsNotBuffered() throws ServletException, IOException {
+    AuditLoggingProperties properties = new AuditLoggingProperties();
+    filter = buildFilter(properties);
+    MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/upload");
+    request.setContentType("application/json");
+    request.setAttribute("AUDIT_LOG_ENABLED", true);
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    ArgumentCaptor<ApiLogEvent> eventCaptor = ArgumentCaptor.forClass(ApiLogEvent.class);
+
+    filter.doFilterInternal(request, response, chain);
+
+    verify(publisher).publishEvent(eventCaptor.capture());
+    assertTrue(
+        eventCaptor
+            .getValue()
+            .record()
+            .getRequestBody()
+            .startsWith("[REQUEST BODY NOT CAPTURED: length was not declared"));
+  }
+
+  @Test
+  @DisplayName("GIVEN a request body exactly at the limit WHEN audited THEN it is still captured")
+  void bodyAtTheLimitIsCaptured() throws ServletException, IOException {
+    AuditLoggingProperties properties = new AuditLoggingProperties();
+    properties.getCapture().setMaxBodySize(16);
+    filter = buildFilter(properties);
+    MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/exact");
+    request.setContentType("application/json");
+    request.setContent("{\"k\":\"0123456789\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    request.setAttribute("AUDIT_LOG_ENABLED", true);
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    ArgumentCaptor<ApiLogEvent> eventCaptor = ArgumentCaptor.forClass(ApiLogEvent.class);
+
+    filter.doFilterInternal(request, response, chain);
+
+    verify(publisher).publishEvent(eventCaptor.capture());
+    assertEquals("{\"k\":\"0123456789\"}", eventCaptor.getValue().record().getRequestBody());
+  }
+
+  @Test
   @DisplayName("GIVEN path is excluded WHEN filter runs THEN request passes without audit capture")
   void excludedPathSkipsInboundAuditCapture() throws ServletException, IOException {
     AuditLoggingProperties properties = new AuditLoggingProperties();
