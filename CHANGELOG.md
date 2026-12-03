@@ -68,14 +68,17 @@
 - Request bodies larger than `capture.max-body-size`, and bodies with no declared length (chunked,
   HTTP/2), are now captured as a bounded prefix through `TeeRequestWrapper` instead of being skipped
   entirely. The application still receives the complete body, and the record ends with
-  `[TRUNCATED: request body was at least N bytes, only the first M bytes were captured]`; a body the
-  application never reads is recorded as `[REQUEST BODY NOT READ BY THE APPLICATION]`
+  `[TRUNCATED: request body was at least N bytes, only the first M bytes were captured]`; a tee'd body
+  the application does not read before the filter returns is recorded as
+  `[REQUEST BODY NOT CAPTURED: no body bytes passed through the audit wrapper]`
 - Deprecated `AuditRequestAttributes.AUDIT_LOG_BODY_SKIPPED` (no longer set; removal in the next minor)
   rather than deleting it in a patch release
 - **Observable output change:** the request-body markers are now
   `[TRUNCATED: request body was at least N bytes, only the first M bytes were captured]` and
   `[REQUEST BODY NOT CAPTURED: no body bytes passed through the audit wrapper]`, replacing the previous
-  `[REQUEST BODY NOT CAPTURED: ...]` wording. Update any saved searches or dashboards that match on it
+  `[REQUEST BODY NOT CAPTURED: ...]` wording. Update any saved searches or dashboards that match on it.
+  Bodies read through `getReader()` with no declared charset now decode as ISO-8859-1, matching the
+  container, instead of UTF-8. Form-encoded bodies are recorded as a decoded `k=v&k=v` reconstruction
 - Refreshed the roadmap: WebFlux inbound capture and the shipped Testcontainers coverage moved to
   Delivered, and the remaining items were re-scoped
 

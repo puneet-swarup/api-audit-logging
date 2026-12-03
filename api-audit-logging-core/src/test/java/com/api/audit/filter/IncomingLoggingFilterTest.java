@@ -263,6 +263,76 @@ class IncomingLoggingFilterTest {
   }
 
   @Test
+  @DisplayName("GIVEN a small form body WHEN audited THEN it is recorded from the parameter map")
+  void formEncodedBodyIsRecorded() throws ServletException, IOException {
+    AuditLoggingProperties properties = new AuditLoggingProperties();
+    filter = buildFilter(properties);
+    MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/form");
+    request.setContentType("application/x-www-form-urlencoded");
+    request.addParameter("user", "puneet");
+    request.setAttribute("AUDIT_LOG_ENABLED", true);
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    ArgumentCaptor<ApiLogEvent> eventCaptor = ArgumentCaptor.forClass(ApiLogEvent.class);
+
+    filter.doFilterInternal(request, response, chain);
+
+    verify(publisher).publishEvent(eventCaptor.capture());
+    assertEquals("user=puneet", eventCaptor.getValue().record().getRequestBody());
+  }
+
+  @Test
+  @DisplayName("GIVEN an oversized form body WHEN audited THEN the cap still applies")
+  void oversizedFormBodyIsCapped() throws ServletException, IOException {
+    AuditLoggingProperties properties = new AuditLoggingProperties();
+    properties.getCapture().setMaxBodySize(4);
+    filter = buildFilter(properties);
+    MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/form");
+    request.setContentType("application/x-www-form-urlencoded");
+    request.setContent("user=puneet&role=admin".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    request.addParameter("user", "puneet");
+    request.addParameter("role", "admin");
+    request.setAttribute("AUDIT_LOG_ENABLED", true);
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    ArgumentCaptor<ApiLogEvent> eventCaptor = ArgumentCaptor.forClass(ApiLogEvent.class);
+    doAnswer(
+            invocation -> {
+              HttpServletRequest passed = invocation.getArgument(0);
+              passed.getInputStream().readAllBytes();
+              return null;
+            })
+        .when(chain)
+        .doFilter(any(), any());
+
+    filter.doFilterInternal(request, response, chain);
+
+    verify(publisher).publishEvent(eventCaptor.capture());
+    String capturedBody = eventCaptor.getValue().record().getRequestBody();
+    assertTrue(capturedBody.contains("[TRUNCATED: request body was at least"));
+    assertFalse(capturedBody.contains("role=admin"));
+  }
+
+  @Test
+  @DisplayName("GIVEN a tee'd body the app never reads WHEN audited THEN the marker says so")
+  void unreadTeeBodyIsMarked() throws ServletException, IOException {
+    AuditLoggingProperties properties = new AuditLoggingProperties();
+    properties.getCapture().setMaxBodySize(4);
+    filter = buildFilter(properties);
+    MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/big");
+    request.setContentType("application/json");
+    request.setContent("{\"big\":\"payload\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    request.setAttribute("AUDIT_LOG_ENABLED", true);
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    ArgumentCaptor<ApiLogEvent> eventCaptor = ArgumentCaptor.forClass(ApiLogEvent.class);
+
+    filter.doFilterInternal(request, response, chain);
+
+    verify(publisher).publishEvent(eventCaptor.capture());
+    assertEquals(
+        "[REQUEST BODY NOT CAPTURED: no body bytes passed through the audit wrapper]",
+        eventCaptor.getValue().record().getRequestBody());
+  }
+
+  @Test
   @DisplayName("GIVEN a request body exactly at the limit WHEN audited THEN it is still captured")
   void bodyAtTheLimitIsCaptured() throws ServletException, IOException {
     String body = "{\"k\":\"0123456789\"}";

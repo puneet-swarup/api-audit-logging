@@ -131,16 +131,38 @@ class TeeRequestWrapperTest {
   }
 
   @Test
-  @DisplayName("GIVEN a multi-byte body cut mid-character WHEN read THEN the prefix holds whole bytes")
-  void multiByteTruncationKeepsWholeBytes() throws IOException {
-    String body = "caf\u00e9\u00e9";
-    TeeRequestWrapper wrapper =
-        new TeeRequestWrapper(requestWith(body), 4);
+  @DisplayName("GIVEN a multi-byte body WHEN truncated THEN the cut is at a byte boundary")
+  void truncationStopsAtAByteBoundary() throws IOException {
+    TeeRequestWrapper wrapper = new TeeRequestWrapper(requestWith("caf\u00e9\u00e9"), 4);
 
     wrapper.getInputStream().readAllBytes();
 
+    // 'c','a','f' then the first byte of the two-byte 'e-acute': a byte boundary, not a char boundary.
+    assertThat(wrapper.getCaptured())
+        .isEqualTo(new byte[] {'c', 'a', 'f', (byte) 0xC3});
     assertThat(wrapper.isTruncated()).isTrue();
-    assertThat(wrapper.getCaptured()).hasSize(4);
+  }
+
+  @Test
+  @DisplayName("GIVEN an ISO-8859-1 body WHEN the reader is used THEN it decodes with that charset")
+  void readerUsesTheDeclaredEncoding() throws IOException {
+    MockHttpServletRequest request = new MockHttpServletRequest("POST", "/upload");
+    request.setCharacterEncoding("ISO-8859-1");
+    request.setContent("caf\u00e9".getBytes(StandardCharsets.ISO_8859_1));
+    TeeRequestWrapper wrapper = new TeeRequestWrapper(request, 64);
+
+    assertThat(wrapper.getReader().readLine()).isEqualTo("caf\u00e9");
+  }
+
+  @Test
+  @DisplayName("GIVEN an unusable charset WHEN the reader is used THEN it falls back")
+  void readerFallsBackOnAnInvalidCharset() throws IOException {
+    MockHttpServletRequest request = requestWith("plain");
+    request.setCharacterEncoding("not-a-charset");
+
+    TeeRequestWrapper wrapper = new TeeRequestWrapper(request, 64);
+
+    assertThat(wrapper.getReader().readLine()).isEqualTo("plain");
   }
 
   @Test

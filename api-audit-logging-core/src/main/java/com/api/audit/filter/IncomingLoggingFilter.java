@@ -374,10 +374,19 @@ public class IncomingLoggingFilter extends OncePerRequestFilter {
       return "[MULTIPART] " + (params.isEmpty() ? "File Content Only" : params);
     }
 
-    if (contentType != null && contentType.toLowerCase().contains("x-www-form-urlencoded")) {
+    if (contentType != null
+        && contentType.toLowerCase().contains("x-www-form-urlencoded")
+        && !(wrappedReq instanceof TeeRequestWrapper)) {
       // The container parses these parameters off the request stream, so the wrapper never sees the
       // bytes. Rebuilding the body from the parameter map keeps the record faithful.
-      return formatParameterMap(req.getParameterMap());
+      //
+      // This branch is deliberately skipped for a tee'd request: the body was too large or its length
+      // was undeclared, and an uncapped parameter map would defeat the capture limit the tee exists to
+      // enforce. Those fall through to the bounded prefix below.
+      String params = formatParameterMap(req.getParameterMap());
+      return params.isEmpty()
+          ? "[REQUEST BODY NOT CAPTURED: form parameters were not parsed by the container]"
+          : params;
     }
 
     if (wrappedReq instanceof TeeRequestWrapper tee) {
@@ -396,10 +405,12 @@ public class IncomingLoggingFilter extends OncePerRequestFilter {
       if (tee.getTotalRead() > 0) {
         return prefix;
       }
-      // No bytes passed through the wrapper. That is an empty body, or one the container consumed
-      // itself (form parameters are parsed straight off the request stream), so state the fact rather
-      // than claiming the application ignored a body.
-      return "[REQUEST BODY NOT CAPTURED: no body bytes passed through the audit wrapper]";
+      // No bytes passed through the wrapper yet. State the fact rather than claiming the application
+      // ignored a body: for an async request the body is read after this filter returns.
+      return req.isAsyncStarted()
+          ? "[REQUEST BODY NOT CAPTURED: body was read after the audit wrapper returned"
+              + " (async dispatch)]"
+          : "[REQUEST BODY NOT CAPTURED: no body bytes passed through the audit wrapper]";
     }
 
     if (wrappedReq instanceof EagerRequestWrapper eager) {
@@ -444,7 +455,7 @@ public class IncomingLoggingFilter extends OncePerRequestFilter {
           + "\n[TRUNCATED: response body was "
           + resWrap.getContentSize()
           + " bytes, only the first "
-          + properties.getCapture().getMaxBodySize()
+          + resWrap.getMaxBytes()
           + " bytes were captured]";
     }
     return body;

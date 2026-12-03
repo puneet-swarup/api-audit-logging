@@ -557,10 +557,15 @@ body" was the wrong choice: it lost the body for every chunked and HTTP/2 reques
 bounded is more useful than nothing, and the heap cost is still capped by `max-body-size`.
 
 One consequence: the capture is a prefix of what the *application read*, not of what the client sent.
-If no body bytes pass through the wrapper — an empty body, or a form-encoded body the container parses
-itself — the record says `[REQUEST BODY NOT CAPTURED: no body bytes passed through the audit wrapper]`
-rather than inventing content. Form-encoded bodies are rebuilt from the parameter map so their content
-is still recorded.
+If no body bytes pass through the wrapper — a body larger than the limit, or of undeclared length, that
+the application never reads — the record says
+`[REQUEST BODY NOT CAPTURED: no body bytes passed through the audit wrapper]` rather than inventing
+content. For an async request, where the body is read after the filter returns, the marker says so
+instead.
+
+Form-encoded bodies within the limit are recorded as a decoded `k=v&k=v` reconstruction from the
+parameter map, because the container parses those parameters off the request stream. A form body that
+is oversized or of undeclared length still goes through the tee, so the cap applies to it too.
 
 The intent is that enabling auditing on an endpoint can never turn a large upload or download into an
 out-of-memory risk. If you need the full body of a specific endpoint, raise `max-body-size` for that
