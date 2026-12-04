@@ -86,6 +86,7 @@ For finer control, depend on only the modules you need:
 | `api-audit-logging-storage-file` | JSON-lines file / stdout sink for local and container use |
 | `api-audit-logging-test` | Test slice and assertions for host applications |
 | `api-audit-logging-webflux` | Reactive inbound capture (`WebFilter`) for WebFlux apps |
+| `api-audit-logging-security` | Spring Security authentication, authorization-denial and logout events as audit records |
 
 When storage modules are used directly, select the storage explicitly with
 `audit.logging.storage.type`. Direct storage modules do not silently become active just because they
@@ -441,6 +442,60 @@ so path-based rules work identically.
 
 The correlation ID is carried in the reactor `Context` and echoed on the response `X-Correlation-ID`
 header. As with the servlet filter, metadata is captured; reactive bodies are not consumed.
+
+## Security Events
+
+The library cannot see who logged in, who was refused, or who was denied access — HTTP capture alone
+records an anonymous request. Add `api-audit-logging-security` and those events become audit records
+alongside your API traffic, with no code in your controllers.
+
+```gradle
+implementation "io.github.puneet-swarup:api-audit-logging-security"
+```
+
+| Event | Record `type` | What it answers |
+|---|---|---|
+| Interactive login (form, basic) | `auth.login.success` | Who signed in, with which mechanism |
+| Failed authentication | `auth.login.failure` | Who failed and why (`errorType` is the exception) |
+| Authorization denied (web or `@PreAuthorize`) | `auth.authz.denied` | Who was refused, on which URL or method |
+| Logout | `auth.logout` | Who signed out |
+| Session fixation | `auth.session.fixation` | Session id changed during login — a hijack signal |
+
+Configuration:
+
+```yaml
+audit:
+  logging:
+    security:
+      enabled: true                 # default
+      capture-session-events: true  # default
+      capture-token-authentication: false  # default: a resource server authenticates every request
+```
+
+Three behaviours worth knowing, each a deliberate choice:
+
+- **Only the interactive login is recorded.** Spring Security publishes `AuthenticationSuccessEvent`
+  from the provider and `InteractiveAuthenticationSuccessEvent` from the filter for the same login;
+  auditing both would double every login.
+- **Bearer/JWT authentication is off by default.** A resource server authenticates on *every* request,
+  so recording those as logins would bury the real ones. Enable it only if your tokens are long-lived
+  and each one is a meaningful event.
+- **Denial records carry an inferred status**, `403` (or `401` when the principal is anonymous), tagged
+  `statusInferred=true`, with `errorType=AuthorizationDenied` and the underlying result in an
+  `authorizationResult` tag. The event is published before the response is written, so the real status
+  is not yet available and is not invented silently.
+- **OAuth2/OIDC logins are recorded**, like form and basic logins: they happen once per session. Only
+  bearer-token and JWT authentications are skipped by default, because a resource server authenticates
+  on every request.
+- **Token failures follow the same switch.** With `capture-token-authentication: false`, an invalid
+  bearer token does not write a record per request; enable it if you want those failures audited.
+
+Records go through the same pipeline as everything else: masked, sampled and written to whichever store
+you configured. A failed login therefore lands in the same table as the API call it preceded, sharing
+the correlation ID when the audit filter ran first in the chain.
+
+A runnable example lives in `api-audit-logging-examples` (`security/SecurityEventsExample`): two users,
+form login, a `@PreAuthorize` endpoint, and the `curl` sequence to see all four record types.
 
 ## Demo App Profiles
 

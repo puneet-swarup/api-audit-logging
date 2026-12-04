@@ -35,3 +35,4 @@ include 'api-audit-logging-storage-file'
 
 // Reactive (WebFlux) inbound capture
 include 'api-audit-logging-webflux'
+include 'api-audit-logging-security'
