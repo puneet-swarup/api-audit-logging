@@ -11,6 +11,8 @@ dependencies {
 	implementation project(':api-audit-logging-client-feign')
 	implementation project(':api-audit-logging-client-resttemplate')
 	implementation project(':api-audit-logging-client-webclient')
+	implementation project(':api-audit-logging-security')
+	implementation 'org.springframework.boot:spring-boot-starter-security'
 
 	runtimeOnly 'com.h2database:h2'
 

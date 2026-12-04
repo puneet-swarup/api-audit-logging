@@ -79,6 +79,13 @@
   `[REQUEST BODY NOT CAPTURED: ...]` wording. Update any saved searches or dashboards that match on it.
   Bodies read through `getReader()` with no declared charset now decode as ISO-8859-1, matching the
   container, instead of UTF-8. Form-encoded bodies are recorded as a decoded `k=v&k=v` reconstruction
+- Added the `api-audit-logging-security` module: Spring Security authentication success, authentication
+  failure, authorization denial (web and method security), logout and session-fixation events are now
+  audited as `auth.login.success`, `auth.login.failure`, `auth.authz.denied`, `auth.logout` and
+  `auth.session.fixation` records. Only the interactive login event is recorded, to avoid duplicating
+  every login; token authentication is opt-in because a resource server authenticates every request.
+  Denials record an inferred 403/401 tagged `statusInferred=true` because the event is published before
+  the response is written
 - Refreshed the roadmap: WebFlux inbound capture and the shipped Testcontainers coverage moved to
   Delivered, and the remaining items were re-scoped
 
