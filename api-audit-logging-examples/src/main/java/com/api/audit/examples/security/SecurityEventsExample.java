@@ -2,6 +2,7 @@ package com.api.audit.examples.security;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -15,8 +16,8 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Demonstrates auditing Spring Security events.
  *
- * <p>With the {@code api-audit-logging-security} module on the classpath, these four flows produce
- * audit records without any code in the endpoints:
+ * <p>With the {@code api-audit-logging-security} module on the classpath, these flows produce audit
+ * records without any code in the endpoints:
  *
  * <ul>
  *   <li>{@code POST /login} with a valid user → {@code auth.login.success}
@@ -25,37 +26,50 @@ import org.springframework.web.bind.annotation.RestController;
  *   <li>{@code POST /logout} → {@code auth.logout}
  * </ul>
  *
- * <p>Try it:
- *
- * <pre>
- * curl -c cookies -X POST -d "username=alice&amp;password=secret" localhost:8080/login
- * curl -b cookies localhost:8080/security/admin/report   # 403, recorded as auth.authz.denied
- * curl -b cookies -X POST localhost:8080/logout          # recorded as auth.logout
- * curl -X POST -d "username=alice&amp;password=wrong" localhost:8080/login  # auth.login.failure
- * curl localhost:8080/internal/audit-logs -H "X-Audit-Api-Key: change-me"
- * </pre>
- *
- * <p>Activated only under the {@code security-example} profile, so the other examples keep running
- * without a login screen:
+ * <p>Run it under the {@code security-example} profile:
  *
  * <pre>
  * ./gradlew :api-audit-logging-examples:bootRun --args='--spring.profiles.active=security-example'
+ *
+ * curl -c cookies -X POST -d "username=alice&amp;password=secret" localhost:8080/login
+ * curl -b cookies localhost:8080/security/admin/report          # 403 → auth.authz.denied
+ * curl -X POST -d "username=alice&amp;password=wrong" localhost:8080/login   # auth.login.failure
+ * curl -b cookies -X POST localhost:8080/logout                 # auth.logout
+ * curl localhost:8080/internal/audit-logs -H "X-Audit-Api-Key: change-me"
  * </pre>
+ *
+ * <p>Outside that profile the application permits every request, so the other examples keep working
+ * without a login screen even though Spring Security is on the classpath.
  *
  * @author Puneet Swarup
  */
 @Configuration
 @EnableMethodSecurity
-@org.springframework.context.annotation.Profile("security-example")
 public class SecurityEventsExample {
 
   /**
-   * Defines the two demo users.
+   * Keeps the other examples reachable when the security example is not active.
+   *
+   * @param http the security builder
+   * @return a permit-all filter chain
+   * @throws Exception if the chain cannot be built
+   */
+  @Bean
+  @Profile("!security-example")
+  public SecurityFilterChain permitAllFilterChain(HttpSecurity http) throws Exception {
+    http.authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+        .csrf(csrf -> csrf.disable());
+    return http.build();
+  }
+
+  /**
+   * Two demo users for the form-login example.
    *
    * @return an in-memory user store
    */
   @Bean
-  public UserDetailsService users() {
+  @Profile("security-example")
+  public UserDetailsService securityExampleUsers() {
     return new InMemoryUserDetailsManager(
         User.withUsername("alice").password("{noop}secret").roles("USER").build(),
         User.withUsername("admin").password("{noop}admin").roles("USER", "ADMIN").build());
@@ -69,7 +83,8 @@ public class SecurityEventsExample {
    * @throws Exception if the chain cannot be built
    */
   @Bean
-  public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+  @Profile("security-example")
+  public SecurityFilterChain formLoginFilterChain(HttpSecurity http) throws Exception {
     http.authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
         .formLogin(Customizer.withDefaults())
         .csrf(csrf -> csrf.disable());
@@ -78,7 +93,6 @@ public class SecurityEventsExample {
 
   /** Endpoints that produce the events. */
   @RestController
-  @org.springframework.context.annotation.Profile("security-example")
   static class SecurityEventsController {
 
     /**
