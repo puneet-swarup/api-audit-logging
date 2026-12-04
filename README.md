@@ -481,8 +481,14 @@ Three behaviours worth knowing, each a deliberate choice:
   so recording those as logins would bury the real ones. Enable it only if your tokens are long-lived
   and each one is a meaningful event.
 - **Denial records carry an inferred status**, `403` (or `401` when the principal is anonymous), tagged
-  `statusInferred=true`. The event is published before the response is written, so the real status is
-  not yet available and is not invented silently.
+  `statusInferred=true`, with `errorType=AuthorizationDenied` and the underlying result in an
+  `authorizationResult` tag. The event is published before the response is written, so the real status
+  is not yet available and is not invented silently.
+- **OAuth2/OIDC logins are recorded**, like form and basic logins: they happen once per session. Only
+  bearer-token and JWT authentications are skipped by default, because a resource server authenticates
+  on every request.
+- **Token failures follow the same switch.** With `capture-token-authentication: false`, an invalid
+  bearer token does not write a record per request; enable it if you want those failures audited.
 
 Records go through the same pipeline as everything else: masked, sampled and written to whichever store
 you configured. A failed login therefore lands in the same table as the API call it preceded, sharing

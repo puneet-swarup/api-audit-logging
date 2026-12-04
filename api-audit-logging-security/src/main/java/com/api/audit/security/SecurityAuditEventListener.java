@@ -102,6 +102,9 @@ public class SecurityAuditEventListener {
         LOGIN_FAILURE,
         () -> {
           Authentication authentication = event.getAuthentication();
+          if (skipTokenAuthentication(authentication)) {
+            return null;
+          }
           Throwable failure = event.getException();
           Map<String, String> tags = new LinkedHashMap<>();
           tags.put("eventClass", event.getClass().getSimpleName());
@@ -127,25 +130,43 @@ public class SecurityAuditEventListener {
           Map<String, String> tags = new LinkedHashMap<>();
           tags.put("eventClass", event.getClass().getSimpleName());
           Object source = event.getObject();
+          if (source instanceof HttpServletRequest errorRequest
+              && errorRequest.getDispatcherType() == jakarta.servlet.DispatcherType.ERROR) {
+            // The security chain is mapped on the ERROR dispatch too, so the same denial would be
+            // recorded twice: once on REQUEST and once while rendering the error page.
+            return null;
+          }
           String url = null;
           String description = null;
           if (source instanceof HttpServletRequest request) {
             url = request.getRequestURI();
             tags.put("authzSource", "web");
+          } else if (source instanceof org.aopalliance.intercept.MethodInvocation invocation) {
+            java.lang.reflect.Method method = invocation.getMethod();
+            description =
+                "Access denied to "
+                    + method.getDeclaringClass().getSimpleName()
+                    + "."
+                    + method.getName()
+                    + "()";
+            tags.put("authzSource", "method");
           } else if (source != null) {
             description = "Access denied to " + source;
             tags.put("authzSource", "method");
           }
           Authentication authentication = resolve(event);
           String principal = principalOf(authentication);
-          if (principal != null) {
-            tags.put("statusInferred", "true");
-          }
+          // The status is inferred, never observed: the event is published before the response is
+          // written. Tag it on every denial, anonymous or not.
+          tags.put("statusInferred", "true");
           Object result = event.getAuthorizationResult();
+          if (result != null) {
+            tags.put("authorizationResult", result.getClass().getSimpleName());
+          }
           return record(
               AUTHORIZATION_DENIED,
               principal,
-              result == null ? "AuthorizationDenied" : result.getClass().getSimpleName(),
+              "AuthorizationDenied",
               result == null ? null : result.toString(),
               tags,
               url,
@@ -207,9 +228,10 @@ public class SecurityAuditEventListener {
       if (record != null) {
         publisher.publishEvent(new ApiLogEvent(record));
       }
-    } catch (RuntimeException ex) {
+    } catch (RuntimeException | LinkageError ex) {
       // These events are published synchronously inside the login and authorization paths: an
-      // exception here would break authentication itself.
+      // exception here would break authentication itself. LinkageError covers the case where an
+      // optional class is missing at runtime; JVM-fatal errors still propagate.
       log.error("[AuditLog] failed to audit a {} event: {}", type, ex.getMessage());
     }
   }
@@ -291,7 +313,9 @@ public class SecurityAuditEventListener {
       return false;
     }
     String name = authentication.getClass().getSimpleName();
-    return name.contains("BearerToken") || name.contains("Jwt") || name.contains("OAuth2");
+    // Deliberately does NOT match OAuth2: an OAuth2/OIDC login is an interactive login that happens
+    // once, whereas a bearer/JWT token authenticates every request on a resource server.
+    return name.contains("BearerToken") || name.contains("Jwt");
   }
 
   private String mechanismOf(Authentication authentication) {

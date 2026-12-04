@@ -1,6 +1,6 @@
 package com.api.audit.security;
 
-import com.api.audit.config.AuditLoggingProperties;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.security.authorization.AuthorizationEventPublisher;
 import org.springframework.security.authorization.SpringAuthorizationEventPublisher;
 import org.springframework.security.authentication.event.AbstractAuthenticationEvent;
+import org.springframework.security.web.authentication.session.SessionFixationProtectionEvent;
 
 /**
  * Registers the security audit listener when Spring Security is on the classpath.
@@ -24,7 +25,12 @@ import org.springframework.security.authentication.event.AbstractAuthenticationE
  * @author Puneet Swarup
  */
 @AutoConfiguration
-@ConditionalOnClass({AbstractAuthenticationEvent.class, AuthorizationEventPublisher.class})
+@ConditionalOnClass({
+  AbstractAuthenticationEvent.class,
+  AuthorizationEventPublisher.class,
+  HttpServletRequest.class,
+  SessionFixationProtectionEvent.class
+})
 @ConditionalOnProperty(
     prefix = "audit.logging.security",
     name = "enabled",
@@ -42,7 +48,6 @@ public class SecurityAuditAutoConfiguration {
    * Creates the listener that maps security events to audit records.
    *
    * @param publisher the application event publisher the audit pipeline listens on
-   * @param properties the library configuration
    * @param securityProperties the security-audit settings
    * @param serviceName the host service name
    * @return the listener bean
@@ -51,7 +56,6 @@ public class SecurityAuditAutoConfiguration {
   @ConditionalOnMissingBean
   public SecurityAuditEventListener securityAuditEventListener(
       ApplicationEventPublisher publisher,
-      AuditLoggingProperties properties,
       SecurityAuditProperties securityProperties,
       @Value("${spring.application.name:unknown-service}") String serviceName) {
     return new SecurityAuditEventListener(publisher, serviceName, securityProperties);

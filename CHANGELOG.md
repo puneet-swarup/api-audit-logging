@@ -85,7 +85,9 @@
   `auth.session.fixation` records. Only the interactive login event is recorded, to avoid duplicating
   every login; token authentication is opt-in because a resource server authenticates every request.
   Denials record an inferred 403/401 tagged `statusInferred=true` because the event is published before
-  the response is written
+  the response is written; OAuth2/OIDC logins are recorded like any interactive login, while
+  bearer/JWT authentications and their failures are skipped unless `capture-token-authentication` is
+  enabled
 - Refreshed the roadmap: WebFlux inbound capture and the shipped Testcontainers coverage moved to
   Delivered, and the remaining items were re-scoped
 

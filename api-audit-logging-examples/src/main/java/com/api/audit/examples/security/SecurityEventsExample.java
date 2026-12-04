@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
  * <ul>
  *   <li>{@code POST /login} with a valid user → {@code auth.login.success}
  *   <li>{@code POST /login} with a wrong password → {@code auth.login.failure}
- *   <li>{@code GET /admin/report} as a non-admin → {@code auth.authz.denied} (method security)
+ *   <li>{@code GET /security/admin/report} as a non-admin → {@code auth.authz.denied} (method security)
  *   <li>{@code POST /logout} → {@code auth.logout}
  * </ul>
  *
@@ -29,15 +29,24 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <pre>
  * curl -c cookies -X POST -d "username=alice&amp;password=secret" localhost:8080/login
- * curl -b cookies localhost:8080/admin/report        # 403, recorded as auth.authz.denied
- * curl -b cookies -X POST localhost:8080/logout      # recorded as auth.logout
+ * curl -b cookies localhost:8080/security/admin/report   # 403, recorded as auth.authz.denied
+ * curl -b cookies -X POST localhost:8080/logout          # recorded as auth.logout
+ * curl -X POST -d "username=alice&amp;password=wrong" localhost:8080/login  # auth.login.failure
  * curl localhost:8080/internal/audit-logs -H "X-Audit-Api-Key: change-me"
+ * </pre>
+ *
+ * <p>Activated only under the {@code security-example} profile, so the other examples keep running
+ * without a login screen:
+ *
+ * <pre>
+ * ./gradlew :api-audit-logging-examples:bootRun --args='--spring.profiles.active=security-example'
  * </pre>
  *
  * @author Puneet Swarup
  */
 @Configuration
 @EnableMethodSecurity
+@org.springframework.context.annotation.Profile("security-example")
 public class SecurityEventsExample {
 
   /**
@@ -69,6 +78,7 @@ public class SecurityEventsExample {
 
   /** Endpoints that produce the events. */
   @RestController
+  @org.springframework.context.annotation.Profile("security-example")
   static class SecurityEventsController {
 
     /**
