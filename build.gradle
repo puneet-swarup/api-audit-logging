@@ -115,6 +115,22 @@ configure(subprojects.findAll { it.name != 'api-audit-demo-app' && it.name != 'a
                 }
             }
         }
+        // Print the measured ratio on every build, pass or fail, so the number is visible in CI
+        // without downloading an artifact and the floor can be raised from evidence.
+        doLast {
+            def report = layout.buildDirectory.file('reports/jacoco/test/jacocoTestReport.xml').get().asFile
+            if (report.exists()) {
+                def root = new groovy.xml.XmlSlurper().parse(report)
+                def line = root.counter.find { it.@type == 'LINE' }
+                if (line != null) {
+                    def covered = line.@covered as int
+                    def missed = line.@missed as int
+                    def total = covered + missed
+                    def ratio = total == 0 ? 1.0d : (covered / (double) total)
+                    println String.format('[coverage] %-42s %.2f  (%d/%d lines)', project.name, ratio, covered, total)
+                }
+            }
+        }
         violationRules {
             rule {
                 limit {
