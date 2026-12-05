@@ -3,6 +3,10 @@ dependencies {
     api 'org.springframework.boot:spring-boot-starter-data-jpa'
     implementation 'org.flywaydb:flyway-core'
 
+    // The integration tests run the real store and search against an in-memory database, so the
+    // mapping, the specifications and the retention purge are exercised rather than mocked.
+    testImplementation 'com.h2database:h2'
+
     // Real-database migration tests (Testcontainers). These are integration tests that require a
     // container runtime; they are skipped automatically when Docker is unavailable.
     //
