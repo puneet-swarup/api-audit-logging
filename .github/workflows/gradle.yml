@@ -30,11 +30,11 @@ jobs:
       run: |
         python3 - <<'PY'
         import glob
-        import os
         import xml.etree.ElementTree as ET
 
         for path in sorted(glob.glob('**/build/reports/jacoco/test/jacocoTestReport.xml', recursive=True)):
-            module = os.path.basename(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(path))))) or '<root>'
+            prefix = path.split('/build/')[0]
+            module = (prefix.split('/')[-1] if prefix else '<root>')
             for counter in ET.parse(path).getroot().findall('counter'):
                 if counter.get('type') != 'LINE':
                     continue
