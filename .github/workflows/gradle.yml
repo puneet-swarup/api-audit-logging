@@ -26,18 +26,26 @@ jobs:
   # The report is uploaded so a reviewer can see the number without running it locally.
     - name: Report coverage per module
       if: always()
+      continue-on-error: true
       run: |
         python3 - <<'PY'
         import glob
+        import os
         import xml.etree.ElementTree as ET
+
         for path in sorted(glob.glob('**/build/reports/jacoco/test/jacocoTestReport.xml', recursive=True)):
-            module = path.split('/build/')[0].split('/')[-1]
+            module = os.path.basename(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(path))))) or '<root>'
             for counter in ET.parse(path).getroot().findall('counter'):
-                if counter.get('type') == 'LINE':
-                    covered = int(counter.get('covered'))
-                    missed = int(counter.get('missed'))
-                    total = covered + missed
+                if counter.get('type') != 'LINE':
+                    continue
+                covered = int(counter.get('covered'))
+                missed = int(counter.get('missed'))
+                total = covered + missed
+                if total == 0:
+                    print(f"[coverage] {module:<42} n/a  (0/0 lines)")
+                else:
                     print(f"[coverage] {module:<42} {covered / total:.2f}  ({covered}/{total} lines)")
+        PY
 
     - name: Upload coverage report
       if: always()

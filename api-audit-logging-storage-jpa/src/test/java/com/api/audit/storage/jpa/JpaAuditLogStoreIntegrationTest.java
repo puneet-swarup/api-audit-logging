@@ -10,11 +10,11 @@ import com.api.audit.repository.ApiAuditLogRepository;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
 import org.springframework.context.annotation.Import;
 
 /**
@@ -34,10 +34,16 @@ class JpaAuditLogStoreIntegrationTest {
   @Autowired private JpaAuditLogStore store;
   @Autowired private JpaAuditLogSearchStore searchStore;
   @Autowired private ApiAuditLogRepository repository;
+  @Autowired private TestEntityManager entityManager;
 
-  @BeforeEach
-  void clean() {
-    repository.deleteAll();
+  /**
+   * Writes pending changes and detaches everything, so the assertions read from the database rather
+   * than from the first-level cache. Without this a field that is never persisted would still read
+   * back with the value the store set on the object, and the round-trip test would prove nothing.
+   */
+  private void flushAndClear() {
+    entityManager.flush();
+    entityManager.clear();
   }
 
   private AuditLogRecord record(String correlationId, String type, LocalDateTime at) {
@@ -70,6 +76,7 @@ class JpaAuditLogStoreIntegrationTest {
   void recordSurvivesTheRoundTrip() {
     LocalDateTime at = LocalDateTime.of(2026, 5, 25, 4, 30);
     store.save(record("corr-1", "INCOMING", at));
+    flushAndClear();
 
     List<ApiAuditLog> rows = repository.findAll();
     assertThat(rows).hasSize(1);
@@ -80,6 +87,8 @@ class JpaAuditLogStoreIntegrationTest {
     assertThat(row.getDescription()).isEqualTo("CREATE_ORDER");
     assertThat(row.getUrl()).isEqualTo("/orders");
     assertThat(row.getQueryString()).isEqualTo("source=test");
+    assertThat(row.getRequestHeaders()).isEqualTo("{\"User-Agent\":[\"JUnit\"]}");
+    assertThat(row.getResponseHeaders()).isEqualTo("{\"Content-Type\":[\"application/json\"]}");
     assertThat(row.getRequestBody()).isEqualTo("{\"id\":1}");
     assertThat(row.getResponseBody()).isEqualTo("{\"ok\":true}");
     assertThat(row.getHttpStatus()).isEqualTo(201);
@@ -87,6 +96,9 @@ class JpaAuditLogStoreIntegrationTest {
     assertThat(row.getCorrelationId()).isEqualTo("corr-1");
     assertThat(row.getClientIp()).isEqualTo("203.0.113.10");
     assertThat(row.getPrincipalName()).isEqualTo("alice");
+    assertThat(row.getUserAgent()).isEqualTo("JUnit");
+    assertThat(row.getErrorType()).isEqualTo("None");
+    assertThat(row.getErrorMessage()).isEmpty();
     assertThat(row.getTimestamp()).isEqualTo(at);
     assertThat(row.getTags()).isEqualTo("{\"env\":\"test\"}");
   }
@@ -100,6 +112,7 @@ class JpaAuditLogStoreIntegrationTest {
             .build();
 
     store.save(record);
+    flushAndClear();
 
     assertThat(repository.findAll().get(0).getTags()).isEqualTo("{\"note\":\"say \\\"hi\\\"\\\\ok\"}");
   }
@@ -108,6 +121,7 @@ class JpaAuditLogStoreIntegrationTest {
   @DisplayName("GIVEN no tags WHEN saved THEN the column is null rather than an empty object")
   void emptyTagsBecomeNull() {
     store.save(record("corr-none", "INCOMING", LocalDateTime.now()).toBuilder().tags(Map.of()).build());
+    flushAndClear();
 
     assertThat(repository.findAll().get(0).getTags()).isNull();
   }
@@ -120,6 +134,7 @@ class JpaAuditLogStoreIntegrationTest {
             record("corr-a", "INCOMING", LocalDateTime.now()),
             record("corr-b", "INCOMING", LocalDateTime.now()),
             record("corr-c", "OUTGOING", LocalDateTime.now())));
+    flushAndClear();
 
     assertThat(repository.count()).isEqualTo(3);
   }
@@ -128,6 +143,7 @@ class JpaAuditLogStoreIntegrationTest {
   @DisplayName("GIVEN an empty group WHEN saveAll is called THEN nothing happens")
   void saveAllIgnoresAnEmptyGroup() {
     store.saveAll(List.of());
+    flushAndClear();
 
     assertThat(repository.count()).isZero();
   }
@@ -142,6 +158,7 @@ class JpaAuditLogStoreIntegrationTest {
     store.save(record("new-2", "INCOMING", cutoff.plusDays(1)));
 
     long purged = store.purgeBefore(cutoff);
+    flushAndClear();
 
     assertThat(purged).isEqualTo(2);
     assertThat(repository.findAll())
@@ -153,8 +170,13 @@ class JpaAuditLogStoreIntegrationTest {
   @DisplayName("GIVEN nothing to purge WHEN purging THEN zero is returned")
   void purgeWithNothingToDelete() {
     store.save(record("keep", "INCOMING", LocalDateTime.now()));
+    flushAndClear();
 
     assertThat(store.purgeBefore(LocalDateTime.now().minusDays(30))).isZero();
+    flushAndClear();
+    // Nothing may be deleted: the return value alone would pass an implementation that deletes
+    // everything and reports zero.
+    assertThat(repository.count()).isEqualTo(1);
   }
 
   @Test
@@ -199,10 +221,18 @@ class JpaAuditLogStoreIntegrationTest {
       store.save(record("corr-" + i, "INCOMING", LocalDateTime.now().plusSeconds(i)));
     }
 
-    AuditLogPage<AuditLogRecord> page =
-        searchStore.search(AuditLogQuery.builder().size(2).page(0).build());
+    AuditLogPage<AuditLogRecord> firstPage =
+        searchStore.search(AuditLogQuery.builder().size(2).page(0).sortAscending(true).build());
+    AuditLogPage<AuditLogRecord> secondPage =
+        searchStore.search(AuditLogQuery.builder().size(2).page(1).sortAscending(true).build());
 
-    assertThat(page.getContent()).hasSize(2);
-    assertThat(page.getTotalElements()).isEqualTo(5);
+    assertThat(firstPage.getContent()).hasSize(2);
+    assertThat(firstPage.getTotalElements()).isEqualTo(5);
+    assertThat(secondPage.getContent()).hasSize(2);
+    // The two pages must be different records, which fails if the page parameter is ignored.
+    assertThat(secondPage.getContent())
+        .extracting(AuditLogRecord::getCorrelationId)
+        .doesNotContainAnyElementsOf(
+            firstPage.getContent().stream().map(AuditLogRecord::getCorrelationId).toList());
   }
 }
