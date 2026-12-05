@@ -228,6 +228,8 @@ public class JdbcAuditLogStore implements AuditLogStore, AuditLogSearchStore, Au
         .httpStatus((Integer) rs.getObject("http_status"))
         .duration(rs.getLong("duration"))
         .correlationId(rs.getString("correlation_id"))
+        .traceId(rs.getString("trace_id"))
+        .spanId(rs.getString("span_id"))
         .clientIp(rs.getString("client_ip"))
         .userAgent(rs.getString("user_agent"))
         .principalName(rs.getString("principal_name"))
