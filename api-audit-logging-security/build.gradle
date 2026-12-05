@@ -7,6 +7,10 @@ dependencies {
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.security:spring-security-test'
+    testImplementation 'org.awaitility:awaitility'
+    // The end-to-end test runs the real pipeline: event -> async listener -> store.
+    testImplementation project(':api-audit-logging-autoconfigure')
+    testImplementation project(':api-audit-logging-storage-memory')
 }
 
 jar { enabled = true; archiveClassifier.set('') }

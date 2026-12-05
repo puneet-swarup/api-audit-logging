@@ -73,6 +73,37 @@ configure(subprojects.findAll { it.name != 'api-audit-demo-app' && it.name != 'a
         dependsOn(tasks.named("spotlessApply"))
     }
 
+    // Coverage gate. The threshold is deliberately a floor, not a target: it exists so a release
+    // cannot quietly lose test coverage, and it is raised only when the measured number supports it.
+    jacoco {
+        toolVersion = '0.8.13'
+    }
+
+    tasks.named('jacocoTestReport').configure {
+        dependsOn(tasks.named('test'))
+        reports {
+            xml.required = true
+            html.required = true
+        }
+    }
+
+    tasks.named('jacocoTestCoverageVerification').configure {
+        dependsOn(tasks.named('test'))
+        violationRules {
+            rule {
+                limit {
+                    counter = 'LINE'
+                    value = 'COVEREDRATIO'
+                    minimum = (project.findProperty('coverageMinimum') ?: '0.60') as BigDecimal
+                }
+            }
+        }
+    }
+
+    tasks.named('check').configure {
+        dependsOn(tasks.named('jacocoTestCoverageVerification'))
+    }
+
     mavenPublishing {
         configureBasedOnAppliedPlugins()
         coordinates(project.group.toString(), project.name, project.version.toString())
