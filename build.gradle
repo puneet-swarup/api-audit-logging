@@ -89,13 +89,11 @@ configure(subprojects.findAll { it.name != 'api-audit-demo-app' && it.name != 'a
 
     // Per-module floors: the default applies unless a module is listed here, so one weak module
     // cannot drag the floor down for the rest. Every entry should be raised, never lowered.
-    def defaultCoverageMinimum = (project.findProperty('coverageMinimum') ?: '0.60') as BigDecimal
-    def moduleCoverageFloors =
-        [
-            // The JPA store is the default backend and has the thinnest tests. Measured at 0.39;
-            // raising it needs entity-mapping and retention tests, tracked as an issue.
-            ':api-audit-logging-storage-jpa': new BigDecimal('0.39')
-        ]
+    // Measured on 2026-12-05 across all modules: the lowest is api-audit-logging-test at 0.67, the
+    // highest api-audit-logging-storage-memory at 0.99. The floor sits just under the weakest module
+    // so any module that regresses fails, while modules already well above it have room to move.
+    def defaultCoverageMinimum = (project.findProperty('coverageMinimum') ?: '0.65') as BigDecimal
+    def moduleCoverageFloors = [:]
 
     tasks.named('jacocoTestCoverageVerification').configure {
         dependsOn(tasks.named('test'))
