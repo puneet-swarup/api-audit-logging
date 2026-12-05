@@ -1,3 +1,36 @@
+### [4.1.0] - 2026-12-05
+
+**A new capability: authentication and authorization are now auditable.** HTTP capture alone recorded
+anonymous requests — who logged in, who was refused, and who was denied were invisible.
+- Added the `api-audit-logging-security` module: Spring Security authentication success, authentication
+  failure, authorization denial (web and method security), logout and session-fixation events are now
+  audited as `auth.login.success`, `auth.login.failure`, `auth.authz.denied`, `auth.logout` and
+  `auth.session.fixation` records. Only the interactive login event is recorded, to avoid duplicating
+  every login; token authentication is opt-in because a resource server authenticates every request.
+  Denials record an inferred 403/401 tagged `statusInferred=true` because the event is published before
+  the response is written; OAuth2/OIDC logins are recorded like any interactive login, while
+  bearer/JWT authentications and their failures are skipped unless `capture-token-authentication` is
+  enabled
+- Added `AuditLogStore.saveAll(...)` (a looping default, so existing custom stores are unaffected) and
+  `BatchAuditLogStore`, a decorator that buffers records and writes them in one call. The JDBC store now
+  issues a single `batchUpdate` per batch and the JPA store calls `saveAll`. Batching is opt-in: wrap
+  the store in a `@Primary` bean as shown in the README, which keeps the store's search and retention
+  interfaces intact
+- Request bodies larger than `capture.max-body-size`, and bodies with no declared length (chunked,
+  HTTP/2), are now captured as a bounded prefix through `TeeRequestWrapper` instead of being skipped
+  entirely. The application still receives the complete body, and the record ends with
+  `[TRUNCATED: request body was at least N bytes, only the first M bytes were captured]`; a tee'd body
+  the application does not read before the filter returns is recorded as
+  `[REQUEST BODY NOT CAPTURED: no body bytes passed through the audit wrapper]`
+- Deprecated `AuditRequestAttributes.AUDIT_LOG_BODY_SKIPPED` (no longer set; removal in the next minor)
+  rather than deleting it in a patch release
+- Added a JaCoCo coverage gate to `check` with per-module line-coverage floors (default 0.60), and CI
+  now uploads the coverage report as an artifact. The gate immediately found that
+  `api-audit-logging-storage-jpa`, the default backend, sits at 0.39
+- Added an end-to-end test that logs in over HTTP and asserts the resulting `auth.login.success` and
+  `auth.login.failure` records in the configured store, so the pipeline wiring is proven rather than
+  asserted
+
 ### [4.0.1] - 2026-12-03
 
 - Fixed the unclosed YAML fence in the README payload-masking section; the `PayloadMasker` bean
@@ -60,34 +93,12 @@
 - The in-memory store is bounded: `audit.logging.storage.memory.max-records` (default 10000) caps
   retention and evicts the oldest records. It also replaces `CopyOnWriteArrayList`, which copied the
   whole array on every save, with a lock-guarded deque
-- Added `AuditLogStore.saveAll(...)` (a looping default, so existing custom stores are unaffected) and
-  `BatchAuditLogStore`, a decorator that buffers records and writes them in one call. The JDBC store now
-  issues a single `batchUpdate` per batch and the JPA store calls `saveAll`. Batching is opt-in: wrap
-  the store in a `@Primary` bean as shown in the README, which keeps the store's search and retention
-  interfaces intact
-- Request bodies larger than `capture.max-body-size`, and bodies with no declared length (chunked,
-  HTTP/2), are now captured as a bounded prefix through `TeeRequestWrapper` instead of being skipped
-  entirely. The application still receives the complete body, and the record ends with
-  `[TRUNCATED: request body was at least N bytes, only the first M bytes were captured]`; a tee'd body
-  the application does not read before the filter returns is recorded as
-  `[REQUEST BODY NOT CAPTURED: no body bytes passed through the audit wrapper]`
-- Deprecated `AuditRequestAttributes.AUDIT_LOG_BODY_SKIPPED` (no longer set; removal in the next minor)
-  rather than deleting it in a patch release
 - **Observable output change:** the request-body markers are now
   `[TRUNCATED: request body was at least N bytes, only the first M bytes were captured]` and
   `[REQUEST BODY NOT CAPTURED: no body bytes passed through the audit wrapper]`, replacing the previous
   `[REQUEST BODY NOT CAPTURED: ...]` wording. Update any saved searches or dashboards that match on it.
   Bodies read through `getReader()` with no declared charset now decode as ISO-8859-1, matching the
   container, instead of UTF-8. Form-encoded bodies are recorded as a decoded `k=v&k=v` reconstruction
-- Added the `api-audit-logging-security` module: Spring Security authentication success, authentication
-  failure, authorization denial (web and method security), logout and session-fixation events are now
-  audited as `auth.login.success`, `auth.login.failure`, `auth.authz.denied`, `auth.logout` and
-  `auth.session.fixation` records. Only the interactive login event is recorded, to avoid duplicating
-  every login; token authentication is opt-in because a resource server authenticates every request.
-  Denials record an inferred 403/401 tagged `statusInferred=true` because the event is published before
-  the response is written; OAuth2/OIDC logins are recorded like any interactive login, while
-  bearer/JWT authentications and their failures are skipped unless `capture-token-authentication` is
-  enabled
 - Refreshed the roadmap: WebFlux inbound capture and the shipped Testcontainers coverage moved to
   Delivered, and the remaining items were re-scoped
 
