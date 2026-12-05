@@ -99,6 +99,8 @@ configure(subprojects.findAll { it.name != 'api-audit-demo-app' && it.name != 'a
 
     tasks.named('jacocoTestCoverageVerification').configure {
         dependsOn(tasks.named('test'))
+        // Always run so the ratio is reported even when the task is otherwise up to date.
+        outputs.upToDateWhen { false }
         // Print the measured ratio on every build, pass or fail, so the number is visible in CI
         // without downloading an artifact and the floor can be raised from evidence.
         doLast {
@@ -115,6 +117,8 @@ configure(subprojects.findAll { it.name != 'api-audit-demo-app' && it.name != 'a
                 }
             }
         }
+        // Always run so the ratio is reported even when the task is otherwise up to date.
+        outputs.upToDateWhen { false }
         // Print the measured ratio on every build, pass or fail, so the number is visible in CI
         // without downloading an artifact and the floor can be raised from evidence.
         doLast {
