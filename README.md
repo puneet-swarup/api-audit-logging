@@ -445,31 +445,43 @@ header. As with the servlet filter, metadata is captured; reactive bodies are no
 
 ## Trace Correlation
 
-Every record carries the W3C trace and span identifiers, so an audit search can pull every audited
+Every record carries the distributed-tracing identifiers, so an audit search can pull every audited
 action from one request and an APM trace can be joined to the audit trail.
 
-| Record field | Source |
-|---|---|
-| `traceId` | the `traceId` MDC entry (Micrometer Tracing and most bridges), else the `traceparent` request header |
-| `spanId` | the `spanId` MDC entry, else the `traceparent` request header |
+| Record field | Source | Meaning |
+|---|---|---|
+| `traceId` | the `traceId` MDC entry, else the `traceparent` header | the trace the request belongs to |
+| `spanId` | the `spanId` MDC entry only | the span that actually served the request |
+| `parentSpanId` | the `traceparent` header | the **caller's** span, when it was propagated |
 
-No configuration and no new dependency: if your service is instrumented, the MDC already carries the
-values; if it only propagates context, the `traceparent` header is parsed. Values are validated — a
-malformed or all-zero identifier is dropped rather than written, because a wrong trace id is worse than
-none.
+The three are resolved **as a set**, never individually: mixing a trace id from one source with a span
+id from another would produce a pair belonging to two different traces. So `spanId` is filled only when
+the host is instrumented (Micrometer Tracing and most bridges put it in the MDC), and `parentSpanId`
+only when the header's trace id agrees with the recorded one. A service that merely propagates context
+therefore records `traceId` and `parentSpanId` and leaves `spanId` empty — which is honest, rather than
+attributing the caller's span to itself.
+
+Values are validated before use: exactly 32 or 16 lowercase hex characters, all-zero rejected, the
+`traceparent` version and flags checked. A malformed identifier is dropped rather than written, because
+a wrong trace id is worse than none.
+
+The identifiers are captured when the request enters the audit filter and pinned to it, so an inner
+tracing filter that clears the MDC later cannot empty them.
 
 The fields are persisted by every store: the JSON sinks (Kafka, file) carry them automatically, the JPA
-entity maps them, and the JDBC store inserts them. `schemaVersion` is now `2`.
+entity maps them, and the JDBC store inserts and reads them. `schemaVersion` is now `2`.
 
-**Upgrading an existing JDBC deployment:** run the new migration before rolling out, because the insert
-statement writes both columns:
+**Upgrading an existing database:** run the migration before rolling out, because the insert writes the
+new columns.
 
 ```text
 db/audit-migrations/<vendor>/V1004__audit_log_trace_columns.sql
 ```
 
-JPA deployments get the columns from the entity; Flyway users of this library pick the migration up
-automatically when `audit.logging.flyway.enabled=true`.
+This applies to JPA deployments too, unless you let Hibernate manage the schema (`ddl-auto=update` or
+`create`); with `validate` or `none` the columns must come from the migration. Flyway users of this
+library pick it up automatically when `audit.logging.flyway.enabled=true`. The migration also adds an
+index on `trace_id`, because "everything that happened in this trace" is the query it exists for.
 
 ## Security Events
 

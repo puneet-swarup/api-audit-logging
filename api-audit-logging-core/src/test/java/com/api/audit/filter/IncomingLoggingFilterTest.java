@@ -175,7 +175,8 @@ class IncomingLoggingFilterTest {
 
     verify(publisher).publishEvent(eventCaptor.capture());
     assertEquals("4bf92f3577b34da6a3ce929d0e0e4736", eventCaptor.getValue().record().getTraceId());
-    assertEquals("00f067aa0ba902b7", eventCaptor.getValue().record().getSpanId());
+    assertEquals("00f067aa0ba902b7", eventCaptor.getValue().record().getParentSpanId());
+    assertNull(eventCaptor.getValue().record().getSpanId());
   }
 
   @Test
@@ -192,6 +193,7 @@ class IncomingLoggingFilterTest {
     verify(publisher).publishEvent(eventCaptor.capture());
     assertNull(eventCaptor.getValue().record().getTraceId());
     assertNull(eventCaptor.getValue().record().getSpanId());
+    assertNull(eventCaptor.getValue().record().getParentSpanId());
   }
 
   @Test

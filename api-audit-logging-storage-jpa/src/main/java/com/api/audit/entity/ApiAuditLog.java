@@ -113,6 +113,9 @@ public class ApiAuditLog {
   @Column(name = "span_id", length = 16)
   private String spanId;
 
+  @Column(name = "parent_span_id", length = 16)
+  private String parentSpanId;
+
   /** Best-effort client IP address for inbound requests. */
   @Column(length = 100)
   private String clientIp;

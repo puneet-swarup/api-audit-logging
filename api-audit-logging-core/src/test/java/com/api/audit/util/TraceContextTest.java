@@ -31,8 +31,10 @@ class TraceContextTest {
   void parsesAValidTraceparent() {
     MockHttpServletRequest request = requestWithTraceparent("00-" + TRACE + "-" + SPAN + "-01");
 
-    assertThat(TraceContext.traceId(request)).isEqualTo(TRACE);
-    assertThat(TraceContext.spanId(request)).isEqualTo(SPAN);
+    TraceContext.TraceIds ids = TraceContext.resolve(request);
+    assertThat(ids.traceId()).isEqualTo(TRACE);
+    assertThat(ids.spanId()).isNull();
+    assertThat(ids.parentSpanId()).isEqualTo(SPAN);
   }
 
   @Test
@@ -42,8 +44,11 @@ class TraceContextTest {
     MDC.put(TraceContext.MDC_SPAN_ID, "1111111122222222");
     MockHttpServletRequest request = requestWithTraceparent("00-" + TRACE + "-" + SPAN + "-01");
 
-    assertThat(TraceContext.traceId(request)).isEqualTo("aaaaaaaabbbbbbbbccccccccdddddddd");
-    assertThat(TraceContext.spanId(request)).isEqualTo("1111111122222222");
+    TraceContext.TraceIds ids = TraceContext.resolve(request);
+    assertThat(ids.traceId()).isEqualTo("aaaaaaaabbbbbbbbccccccccdddddddd");
+    assertThat(ids.spanId()).isEqualTo("1111111122222222");
+    // The header describes a different trace, so its span must not be claimed as our parent.
+    assertThat(ids.parentSpanId()).isNull();
   }
 
   @Test
@@ -51,8 +56,10 @@ class TraceContextTest {
   void missingContextResolvesToNull() {
     MockHttpServletRequest request = requestWithTraceparent(null);
 
-    assertThat(TraceContext.traceId(request)).isNull();
-    assertThat(TraceContext.spanId(request)).isNull();
+    TraceContext.TraceIds ids = TraceContext.resolve(request);
+    assertThat(ids.traceId()).isNull();
+    assertThat(ids.spanId()).isNull();
+    assertThat(ids.parentSpanId()).isNull();
   }
 
   @Test
@@ -93,10 +100,83 @@ class TraceContextTest {
     assertThat(TraceContext.parseTraceparent("00-" + TRACE)).isNull();
   }
 
+
+  @Test
+  @DisplayName("GIVEN only an MDC trace id WHEN resolved THEN the header span is not borrowed")
+  void partialMdcDoesNotMixSources() {
+    MDC.put(TraceContext.MDC_TRACE_ID, "aaaaaaaabbbbbbbbccccccccdddddddd");
+    MockHttpServletRequest request = requestWithTraceparent("00-" + TRACE + "-" + SPAN + "-01");
+
+    TraceContext.TraceIds ids = TraceContext.resolve(request);
+
+    assertThat(ids.traceId()).isEqualTo("aaaaaaaabbbbbbbbccccccccdddddddd");
+    assertThat(ids.spanId()).isNull();
+    assertThat(ids.parentSpanId()).isNull();
+  }
+
+  @Test
+  @DisplayName("GIVEN MDC and header agreeing on the trace WHEN resolved THEN the parent is kept")
+  void agreeingSourcesKeepTheParent() {
+    MDC.put(TraceContext.MDC_TRACE_ID, TRACE);
+    MDC.put(TraceContext.MDC_SPAN_ID, "1111111122222222");
+    MockHttpServletRequest request = requestWithTraceparent("00-" + TRACE + "-" + SPAN + "-01");
+
+    TraceContext.TraceIds ids = TraceContext.resolve(request);
+
+    assertThat(ids.traceId()).isEqualTo(TRACE);
+    assertThat(ids.spanId()).isEqualTo("1111111122222222");
+    assertThat(ids.parentSpanId()).isEqualTo(SPAN);
+  }
+
+  @Test
+  @DisplayName("GIVEN an invalid MDC value WHEN resolved THEN the header is used instead")
+  void invalidMdcFallsThroughToTheHeader() {
+    MDC.put(TraceContext.MDC_TRACE_ID, "not-a-trace-id");
+    MockHttpServletRequest request = requestWithTraceparent("00-" + TRACE + "-" + SPAN + "-01");
+
+    TraceContext.TraceIds ids = TraceContext.resolve(request);
+
+    assertThat(ids.traceId()).isEqualTo(TRACE);
+    assertThat(ids.parentSpanId()).isEqualTo(SPAN);
+  }
+
+  @Test
+  @DisplayName("GIVEN a repeated resolution WHEN pinned THEN the same ids are returned")
+  void resolvedIdsArePinned() {
+    MockHttpServletRequest request = requestWithTraceparent("00-" + TRACE + "-" + SPAN + "-01");
+
+    TraceContext.TraceIds first = TraceContext.resolveAndPin(request);
+    MDC.put(TraceContext.MDC_TRACE_ID, "aaaaaaaabbbbbbbbccccccccdddddddd");
+    TraceContext.TraceIds second = TraceContext.resolveAndPin(request);
+
+    assertThat(second).isSameAs(first);
+  }
+
+  @Test
+  @DisplayName("GIVEN an unsupported traceparent version WHEN parsed THEN it is rejected")
+  void unsupportedVersionIsRejected() {
+    assertThat(TraceContext.parseTraceparent("ff-" + TRACE + "-" + SPAN + "-01")).isNull();
+    assertThat(TraceContext.parseTraceparent("0-" + TRACE + "-" + SPAN + "-01")).isNull();
+  }
+
+  @Test
+  @DisplayName("GIVEN bad flags WHEN parsed THEN the header is rejected")
+  void invalidFlagsAreRejected() {
+    assertThat(TraceContext.parseTraceparent("00-" + TRACE + "-" + SPAN + "-zz")).isNull();
+  }
+
+  @Test
+  @DisplayName("GIVEN extra trailing fields WHEN parsed THEN the first four are used")
+  void trailingFieldsAreIgnored() {
+    String[] parts = TraceContext.parseTraceparent("00-" + TRACE + "-" + SPAN + "-01-extra");
+
+    assertThat(parts).containsExactly(TRACE, SPAN);
+  }
+
   @Test
   @DisplayName("GIVEN a null request WHEN resolved THEN nothing is thrown")
   void nullRequestIsSafe() {
-    assertThat(TraceContext.traceId(null)).isNull();
-    assertThat(TraceContext.spanId(null)).isNull();
+    assertThat(TraceContext.resolve(null).traceId()).isNull();
+    assertThat(TraceContext.resolveAndPin(null).traceId()).isNull();
   }
 }

@@ -97,8 +97,11 @@ public class AuditLogRecord {
   /** W3C trace id of the request, when one could be resolved. */
   String traceId;
 
-  /** Span id of the request, when one could be resolved. */
+  /** Span id of the request, when the host is instrumented and reports one. */
   String spanId;
+
+  /** Span id of the caller, when it arrived in a {@code traceparent} header. */
+  String parentSpanId;
 
   /** Best-effort client IP address for inbound requests. */
   String clientIp;

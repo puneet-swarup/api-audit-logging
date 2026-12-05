@@ -52,8 +52,8 @@ public class JdbcAuditLogStore implements AuditLogStore, AuditLogSearchStore, Au
       (schema_version, service_name, type, method, description, url, query_string, request_headers,
        response_headers, request_body, response_body, http_status, duration, correlation_id,
        client_ip, user_agent, principal_name, error_type, error_message, tags, timestamp,
-       trace_id, span_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       trace_id, span_id, parent_span_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       """;
 
   /** Persists one audit record using a simple insert statement. */
@@ -106,7 +106,8 @@ public class JdbcAuditLogStore implements AuditLogStore, AuditLogSearchStore, Au
       serializeTags(record.getTags()),
       Timestamp.valueOf(record.getTimestamp()),
       record.getTraceId(),
-      record.getSpanId()
+      record.getSpanId(),
+      record.getParentSpanId()
     };
   }
 
@@ -230,6 +231,7 @@ public class JdbcAuditLogStore implements AuditLogStore, AuditLogSearchStore, Au
         .correlationId(rs.getString("correlation_id"))
         .traceId(rs.getString("trace_id"))
         .spanId(rs.getString("span_id"))
+        .parentSpanId(rs.getString("parent_span_id"))
         .clientIp(rs.getString("client_ip"))
         .userAgent(rs.getString("user_agent"))
         .principalName(rs.getString("principal_name"))
