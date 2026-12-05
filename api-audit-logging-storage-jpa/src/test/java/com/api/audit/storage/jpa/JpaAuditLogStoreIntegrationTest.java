@@ -61,6 +61,8 @@ class JpaAuditLogStoreIntegrationTest {
         .httpStatus(201)
         .duration(17)
         .correlationId(correlationId)
+        .traceId("4bf92f3577b34da6a3ce929d0e0e4736")
+        .spanId("00f067aa0ba902b7")
         .clientIp("203.0.113.10")
         .userAgent("JUnit")
         .principalName("alice")
@@ -96,6 +98,8 @@ class JpaAuditLogStoreIntegrationTest {
     assertThat(row.getCorrelationId()).isEqualTo("corr-1");
     assertThat(row.getClientIp()).isEqualTo("203.0.113.10");
     assertThat(row.getPrincipalName()).isEqualTo("alice");
+    assertThat(row.getTraceId()).isEqualTo("4bf92f3577b34da6a3ce929d0e0e4736");
+    assertThat(row.getSpanId()).isEqualTo("00f067aa0ba902b7");
     assertThat(row.getUserAgent()).isEqualTo("JUnit");
     assertThat(row.getErrorType()).isEqualTo("None");
     assertThat(row.getErrorMessage()).isEmpty();

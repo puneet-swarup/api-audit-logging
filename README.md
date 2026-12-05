@@ -443,6 +443,34 @@ so path-based rules work identically.
 The correlation ID is carried in the reactor `Context` and echoed on the response `X-Correlation-ID`
 header. As with the servlet filter, metadata is captured; reactive bodies are not consumed.
 
+## Trace Correlation
+
+Every record carries the W3C trace and span identifiers, so an audit search can pull every audited
+action from one request and an APM trace can be joined to the audit trail.
+
+| Record field | Source |
+|---|---|
+| `traceId` | the `traceId` MDC entry (Micrometer Tracing and most bridges), else the `traceparent` request header |
+| `spanId` | the `spanId` MDC entry, else the `traceparent` request header |
+
+No configuration and no new dependency: if your service is instrumented, the MDC already carries the
+values; if it only propagates context, the `traceparent` header is parsed. Values are validated — a
+malformed or all-zero identifier is dropped rather than written, because a wrong trace id is worse than
+none.
+
+The fields are persisted by every store: the JSON sinks (Kafka, file) carry them automatically, the JPA
+entity maps them, and the JDBC store inserts them. `schemaVersion` is now `2`.
+
+**Upgrading an existing JDBC deployment:** run the new migration before rolling out, because the insert
+statement writes both columns:
+
+```text
+db/audit-migrations/<vendor>/V1002__audit_log_trace_columns.sql
+```
+
+JPA deployments get the columns from the entity; Flyway users of this library pick the migration up
+automatically when `audit.logging.flyway.enabled=true`.
+
 ## Security Events
 
 The library cannot see who logged in, who was refused, or who was denied access — HTTP capture alone
