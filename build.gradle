@@ -73,6 +73,47 @@ configure(subprojects.findAll { it.name != 'api-audit-demo-app' && it.name != 'a
         dependsOn(tasks.named("spotlessApply"))
     }
 
+    // Coverage gate. The threshold is deliberately a floor, not a target: it exists so a release
+    // cannot quietly lose test coverage, and it is raised only when the measured number supports it.
+    jacoco {
+        toolVersion = '0.8.13'
+    }
+
+    tasks.named('jacocoTestReport').configure {
+        dependsOn(tasks.named('test'))
+        reports {
+            xml.required = true
+            html.required = true
+        }
+    }
+
+    // Per-module floors: the default applies unless a module is listed here, so one weak module
+    // cannot drag the floor down for the rest. Every entry should be raised, never lowered.
+    def defaultCoverageMinimum = (project.findProperty('coverageMinimum') ?: '0.60') as BigDecimal
+    def moduleCoverageFloors =
+        [
+            // The JPA store is the default backend and has the thinnest tests. Measured at 0.39;
+            // raising it needs entity-mapping and retention tests, tracked as an issue.
+            ':api-audit-logging-storage-jpa': new BigDecimal('0.39')
+        ]
+
+    tasks.named('jacocoTestCoverageVerification').configure {
+        dependsOn(tasks.named('test'))
+        violationRules {
+            rule {
+                limit {
+                    counter = 'LINE'
+                    value = 'COVEREDRATIO'
+                    minimum = moduleCoverageFloors.getOrDefault(project.path, defaultCoverageMinimum)
+                }
+            }
+        }
+    }
+
+    tasks.named('check').configure {
+        dependsOn(tasks.named('jacocoTestCoverageVerification'))
+    }
+
     mavenPublishing {
         configureBasedOnAppliedPlugins()
         coordinates(project.group.toString(), project.name, project.version.toString())
