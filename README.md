@@ -465,7 +465,7 @@ entity maps them, and the JDBC store inserts them. `schemaVersion` is now `2`.
 statement writes both columns:
 
 ```text
-db/audit-migrations/<vendor>/V1002__audit_log_trace_columns.sql
+db/audit-migrations/<vendor>/V1004__audit_log_trace_columns.sql
 ```
 
 JPA deployments get the columns from the entity; Flyway users of this library pick the migration up

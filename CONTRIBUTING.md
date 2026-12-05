@@ -45,6 +45,21 @@ available. CI runs the full suite on every pull request; a pull request is merge
    you ran.
 4. Do not force-push a branch under review; add commits instead.
 
+## Migration versioning
+
+Both `api-audit-logging-storage-jdbc` and `api-audit-logging-storage-jpa` ship Flyway migrations under
+`db/audit-migrations/<vendor>/`, and Flyway resolves that location as a **union** of every jar on the
+classpath. Two consequences:
+
+- A new version number must be unique across **both** modules. A collision fails at startup with
+  `Found more than one migration with version N`, and only an application that has both modules — the
+  demo app — will catch it.
+- Ship a new migration with the **same file name** in every module that needs it. Flyway dedupes
+  identical resource paths, so an identical file in both jars resolves to one migration.
+
+Current allocation: JDBC owns V999–V1001, JPA owns V1002–V1003, V1004 is shared by both modules
+because the column it adds is written by both stores.
+
 ## Release checklist
 
 Versions live in `gradle.properties` (`version=`), and every module inherits it.

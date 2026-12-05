@@ -3,7 +3,7 @@
 - Added `traceId` and `spanId` to every audit record, resolved from the MDC (Micrometer Tracing) or the
   W3C `traceparent` request header, validated before use. The JPA entity and the JDBC insert carry the
   new columns and `schemaVersion` moves to 2; existing JDBC deployments need
-  `V1002__audit_log_trace_columns.sql`, which ships for H2, MySQL, Oracle, PostgreSQL and SQL Server
+  `V1004__audit_log_trace_columns.sql`, which ships for H2, MySQL, Oracle, PostgreSQL and SQL Server
 
 ### [4.1.0] - 2026-12-05
 
