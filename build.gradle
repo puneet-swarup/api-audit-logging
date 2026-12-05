@@ -147,7 +147,8 @@ configure(subprojects.findAll { it.name != 'api-audit-demo-app' && it.name != 'a
     }
 
     tasks.named('check').configure {
-        dependsOn(tasks.named('jacocoTestCoverageVerification'))
+        // The report is generated as part of check so the XML the CI step reads always exists.
+        dependsOn(tasks.named('jacocoTestCoverageVerification'), tasks.named('jacocoTestReport'))
     }
 
     mavenPublishing {
