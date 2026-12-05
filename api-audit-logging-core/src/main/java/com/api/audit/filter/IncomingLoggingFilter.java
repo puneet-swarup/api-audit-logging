@@ -3,6 +3,7 @@ package com.api.audit.filter;
 import com.api.audit.config.AuditLoggingProperties;
 import com.api.audit.context.AuditRequestAttributes;
 import com.api.audit.context.CorrelationContext;
+import com.api.audit.util.TraceContext;
 import com.api.audit.event.ApiLogEvent;
 import com.api.audit.model.AuditLogRecord;
 import com.api.audit.policy.AuditDecision;
@@ -316,6 +317,9 @@ public class IncomingLoggingFilter extends OncePerRequestFilter {
     CaptureMode mode = decision.getCaptureMode();
     boolean captureHeaders = mode == CaptureMode.FULL || mode == CaptureMode.METADATA_ONLY;
     boolean captureBodies = mode == CaptureMode.FULL || mode == CaptureMode.BODY_ONLY;
+    // Resolved once and pinned to the request: an inner tracing filter may clear the MDC before this
+    // record is built.
+    TraceContext.TraceIds traceIds = TraceContext.resolveAndPin(auditReq);
 
     return AuditLogRecord.builder()
         .serviceName(appName)
@@ -337,6 +341,9 @@ public class IncomingLoggingFilter extends OncePerRequestFilter {
         .httpStatus(resWrap.getStatus())
         .duration(System.currentTimeMillis() - start)
         .timestamp(LocalDateTime.now())
+        .traceId(traceIds.traceId())
+        .spanId(traceIds.spanId())
+        .parentSpanId(traceIds.parentSpanId())
         .correlationId(MDC.get(CorrelationContext.CORRELATION_ID_HEADER))
         .clientIp(AuditMetadataFormatter.clientIp(auditReq))
         .userAgent(auditReq.getHeader("User-Agent"))

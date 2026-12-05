@@ -162,6 +162,41 @@ class IncomingLoggingFilterTest {
   }
 
   @Test
+  @DisplayName("GIVEN a traceparent header WHEN audited THEN the record carries trace and span")
+  void traceIdentifiersAreRecorded() throws ServletException, IOException {
+    filter = buildFilter(new AuditLoggingProperties());
+    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/traced");
+    request.addHeader("traceparent", "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01");
+    request.setAttribute("AUDIT_LOG_ENABLED", true);
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    ArgumentCaptor<ApiLogEvent> eventCaptor = ArgumentCaptor.forClass(ApiLogEvent.class);
+
+    filter.doFilterInternal(request, response, chain);
+
+    verify(publisher).publishEvent(eventCaptor.capture());
+    assertEquals("4bf92f3577b34da6a3ce929d0e0e4736", eventCaptor.getValue().record().getTraceId());
+    assertEquals("00f067aa0ba902b7", eventCaptor.getValue().record().getParentSpanId());
+    assertNull(eventCaptor.getValue().record().getSpanId());
+  }
+
+  @Test
+  @DisplayName("GIVEN no trace context WHEN audited THEN the identifiers are null")
+  void missingTraceContextLeavesNulls() throws ServletException, IOException {
+    filter = buildFilter(new AuditLoggingProperties());
+    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/untraced");
+    request.setAttribute("AUDIT_LOG_ENABLED", true);
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    ArgumentCaptor<ApiLogEvent> eventCaptor = ArgumentCaptor.forClass(ApiLogEvent.class);
+
+    filter.doFilterInternal(request, response, chain);
+
+    verify(publisher).publishEvent(eventCaptor.capture());
+    assertNull(eventCaptor.getValue().record().getTraceId());
+    assertNull(eventCaptor.getValue().record().getSpanId());
+    assertNull(eventCaptor.getValue().record().getParentSpanId());
+  }
+
+  @Test
   @DisplayName("GIVEN a request body over the limit WHEN the app reads it THEN a prefix is kept")
   void bodyOverTheLimitKeepsAPrefix() throws ServletException, IOException {
     AuditLoggingProperties properties = new AuditLoggingProperties();

@@ -47,7 +47,7 @@ public class AuditLogRecord {
   @Builder.Default int schemaVersion = CURRENT_SCHEMA_VERSION;
 
   /** The current record schema version emitted by this library. */
-  public static final int CURRENT_SCHEMA_VERSION = 1;
+  public static final int CURRENT_SCHEMA_VERSION = 2;
 
   /**
    * The category of the transaction. Standard values: {@code INCOMING}, {@code OUTGOING}, {@code
@@ -93,6 +93,15 @@ public class AuditLogRecord {
 
   /** Distributed tracing identifier. Propagated via the {@code X-Correlation-ID} header. */
   String correlationId;
+
+  /** W3C trace id of the request, when one could be resolved. */
+  String traceId;
+
+  /** Span id of the request, when the host is instrumented and reports one. */
+  String spanId;
+
+  /** Span id of the caller, when it arrived in a {@code traceparent} header. */
+  String parentSpanId;
 
   /** Best-effort client IP address for inbound requests. */
   String clientIp;

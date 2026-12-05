@@ -443,6 +443,46 @@ so path-based rules work identically.
 The correlation ID is carried in the reactor `Context` and echoed on the response `X-Correlation-ID`
 header. As with the servlet filter, metadata is captured; reactive bodies are not consumed.
 
+## Trace Correlation
+
+Every record carries the distributed-tracing identifiers, so an audit search can pull every audited
+action from one request and an APM trace can be joined to the audit trail.
+
+| Record field | Source | Meaning |
+|---|---|---|
+| `traceId` | the `traceId` MDC entry, else the `traceparent` header | the trace the request belongs to |
+| `spanId` | the `spanId` MDC entry only | the span that actually served the request |
+| `parentSpanId` | the `traceparent` header | the **caller's** span, when it was propagated |
+
+The three are resolved **as a set**, never individually: mixing a trace id from one source with a span
+id from another would produce a pair belonging to two different traces. So `spanId` is filled only when
+the host is instrumented (Micrometer Tracing and most bridges put it in the MDC), and `parentSpanId`
+only when the header's trace id agrees with the recorded one. A service that merely propagates context
+therefore records `traceId` and `parentSpanId` and leaves `spanId` empty — which is honest, rather than
+attributing the caller's span to itself.
+
+Values are validated before use: exactly 32 or 16 lowercase hex characters, all-zero rejected, the
+`traceparent` version and flags checked. A malformed identifier is dropped rather than written, because
+a wrong trace id is worse than none.
+
+The identifiers are captured when the request enters the audit filter and pinned to it, so an inner
+tracing filter that clears the MDC later cannot empty them.
+
+The fields are persisted by every store: the JSON sinks (Kafka, file) carry them automatically, the JPA
+entity maps them, and the JDBC store inserts and reads them. `schemaVersion` is now `2`.
+
+**Upgrading an existing database:** run the migration before rolling out, because the insert writes the
+new columns.
+
+```text
+db/audit-migrations/<vendor>/V1004__audit_log_trace_columns.sql
+```
+
+This applies to JPA deployments too, unless you let Hibernate manage the schema (`ddl-auto=update` or
+`create`); with `validate` or `none` the columns must come from the migration. Flyway users of this
+library pick it up automatically when `audit.logging.flyway.enabled=true`. The migration also adds an
+index on `trace_id`, because "everything that happened in this trace" is the query it exists for.
+
 ## Security Events
 
 The library cannot see who logged in, who was refused, or who was denied access — HTTP capture alone
