@@ -87,6 +87,9 @@ public class AuditLoggingProperties {
   /** OpenSearch sink settings. */
   @NestedConfigurationProperty private OpenSearch openSearch = new OpenSearch();
 
+  /** S3 archival sink settings. */
+  @NestedConfigurationProperty private S3 s3 = new S3();
+
   @NestedConfigurationProperty private Kafka kafka = new Kafka();
 
   @NestedConfigurationProperty private Storage storage = new Storage();
@@ -475,6 +478,27 @@ public class AuditLoggingProperties {
      */
     private List<String> valueKinds =
         new ArrayList<>(List.of("PAN", "AADHAAR", "CARD", "IFSC", "UPI"));
+  }
+
+  /** Configuration for the S3 archival sink. */
+  @Getter
+  @Setter
+  public static class S3 {
+
+    /** Bucket the records are archived into. */
+    private String bucket = "audit-logs";
+
+    /** Key prefix; the date and hour are appended, then a unique object name. */
+    private String prefix = "audit";
+
+    /** AWS region; when blank the SDK's default region chain is used. */
+    private String region;
+
+    /** Custom endpoint for S3-compatible stores such as MinIO or LocalStack. */
+    private String endpoint;
+
+    /** Records buffered before one object is written. */
+    @Positive private int batchSize = 500;
   }
 
   /** Configuration for the OpenSearch sink. */
