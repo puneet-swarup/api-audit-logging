@@ -2,8 +2,8 @@ dependencies {
     api project(':api-audit-logging-core')
     implementation 'org.springframework.boot:spring-boot-autoconfigure'
     // The AWS SDK v2 S3 client. compileOnly so a host that never enables this sink does not carry it.
-    compileOnly 'software.amazon.awssdk:s3'
-    testImplementation 'software.amazon.awssdk:s3'
+    compileOnly "software.amazon.awssdk:s3:${awssdkVersion}"
+    testImplementation "software.amazon.awssdk:s3:${awssdkVersion}"
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
 }
