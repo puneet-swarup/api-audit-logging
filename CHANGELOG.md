@@ -1,4 +1,7 @@
-### [Unreleased]
+### [5.1.0] - 2026-12-07
+
+**The library can now archive, and the security module tells the truth about OIDC.**
+
 
 - Added `api-audit-logging-storage-s3`: audit records are archived to a bucket as newline-delimited JSON, one
   object per batch under a date/hour prefix, so long-term retention does not need a search cluster sized for
