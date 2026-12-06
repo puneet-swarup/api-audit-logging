@@ -443,6 +443,38 @@ so path-based rules work identically.
 The correlation ID is carried in the reactor `Context` and echoed on the response `X-Correlation-ID`
 header. As with the servlet filter, metadata is captured; reactive bodies are not consumed.
 
+## Tamper Evidence
+
+An audit log that can be edited after the fact is not evidence. With `audit.logging.hash-chain` on (the
+default), every record carries:
+
+| Field | Meaning |
+|---|---|
+| `recordHash` | SHA-256 of this record's content mixed with `previousHash` |
+| `previousHash` | the hash of the record written immediately before it |
+
+Alter one record and every record after it fails verification; delete one and the link breaks. Anyone
+holding the records can check them without trusting the database, the application or this library:
+
+```java
+List<AuditLogRecord> records = searchStore.search(query).getContent();
+Optional<String> problem = AuditChain.verify(records);   // empty when intact
+```
+
+Three things worth knowing:
+
+- **The chain follows write order**, not timestamp order. Chaining happens in a store decorator, in the same
+  synchronized step as the write, so a reader must verify records in the order they were written (for
+  example by the store's insertion order), not sorted by a field.
+- **The chain proves the sequence is intact, not that the newest records exist.** A reader who keeps a copy
+  of the latest hash can prove nothing was truncated; that is the recommended practice.
+- **It does not hide content.** Masking does that, and it runs before hashing, so the digest covers what is
+  actually stored.
+
+`AuditChain.verify` returns the first problem it finds — `record N has been altered since it was written`,
+or `record N does not link to its predecessor` — rather than a bare boolean, because *where* the chain broke
+is what an investigation needs.
+
 ## OpenSearch Sink
 
 `api-audit-logging-storage-opensearch` indexes records into OpenSearch through its bulk API, so the trail

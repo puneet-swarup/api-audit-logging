@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.api.audit.controller.ApiLogController;
 import com.api.audit.spi.AuditLogStore;
+import com.api.audit.store.ChainedAuditLogStore;
 import com.api.audit.storage.jdbc.JdbcAuditLogStore;
 import com.api.audit.storage.jpa.JpaAuditLogStore;
 import com.api.audit.storage.kafka.KafkaAuditLogStore;
@@ -36,7 +37,10 @@ class JpaDemoProfileContextTest {
 
   @Test
   void startsWithJpaAuditStoreAndSearchEndpoint() {
-    assertThat(auditLogStore).isInstanceOf(JpaAuditLogStore.class);
+    // The store the application injects is the hash-chain decorator; the concrete store stays
+    // available under its own type.
+    assertThat(auditLogStore).isInstanceOf(ChainedAuditLogStore.class);
+    assertThat(applicationContext.getBean(JpaAuditLogStore.class)).isNotNull();
     assertThat(applicationContext.getBeansOfType(ApiLogController.class)).hasSize(1);
   }
 }
@@ -52,7 +56,10 @@ class JdbcDemoProfileContextTest {
 
   @Test
   void startsWithJdbcAuditStoreAndSearchEndpoint() {
-    assertThat(auditLogStore).isInstanceOf(JdbcAuditLogStore.class);
+    // The store the application injects is the hash-chain decorator; the concrete store stays
+    // available under its own type.
+    assertThat(auditLogStore).isInstanceOf(ChainedAuditLogStore.class);
+    assertThat(applicationContext.getBean(JdbcAuditLogStore.class)).isNotNull();
     assertThat(applicationContext.getBeansOfType(ApiLogController.class)).hasSize(1);
   }
 }
@@ -68,7 +75,10 @@ class MemoryDemoProfileContextTest {
 
   @Test
   void startsWithMemoryAuditStoreAndSearchEndpoint() {
-    assertThat(auditLogStore).isInstanceOf(InMemoryAuditLogStore.class);
+    // The store the application injects is the hash-chain decorator; the concrete store stays
+    // available under its own type.
+    assertThat(auditLogStore).isInstanceOf(ChainedAuditLogStore.class);
+    assertThat(applicationContext.getBean(InMemoryAuditLogStore.class)).isNotNull();
     assertThat(applicationContext.getBeansOfType(ApiLogController.class)).hasSize(1);
   }
 }
@@ -84,7 +94,10 @@ class KafkaDemoProfileContextTest {
 
   @Test
   void startsWithKafkaAuditStoreWithoutSearchEndpoint() {
-    assertThat(auditLogStore).isInstanceOf(KafkaAuditLogStore.class);
+    // The store the application injects is the hash-chain decorator; the concrete store stays
+    // available under its own type.
+    assertThat(auditLogStore).isInstanceOf(ChainedAuditLogStore.class);
+    assertThat(applicationContext.getBean(KafkaAuditLogStore.class)).isNotNull();
     assertThat(applicationContext.getBeansOfType(ApiLogController.class)).isEmpty();
   }
 }

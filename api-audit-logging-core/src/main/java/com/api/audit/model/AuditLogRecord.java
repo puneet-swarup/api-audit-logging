@@ -47,7 +47,7 @@ public class AuditLogRecord {
   @Builder.Default int schemaVersion = CURRENT_SCHEMA_VERSION;
 
   /** The current record schema version emitted by this library. */
-  public static final int CURRENT_SCHEMA_VERSION = 3;
+  public static final int CURRENT_SCHEMA_VERSION = 4;
 
   /**
    * The category of the transaction. Standard values: {@code INCOMING}, {@code OUTGOING}, {@code
@@ -102,6 +102,12 @@ public class AuditLogRecord {
 
   /** What it was done to, normally the URL. Derived when absent. */
   String resource;
+
+  /** Hash of this record's content mixed with {@link #previousHash}, when chaining is enabled. */
+  String recordHash;
+
+  /** Hash of the record written immediately before this one. */
+  String previousHash;
 
   /** Whether the action succeeded, failed or was denied. Derived when absent. */
   AuditOutcome outcome;

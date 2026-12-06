@@ -116,6 +116,12 @@ public class ApiAuditLog {
   @Column(name = "resource", columnDefinition = "TEXT")
   private String resource;
 
+  @Column(name = "record_hash", length = 64)
+  private String recordHash;
+
+  @Column(name = "previous_hash", length = 64)
+  private String previousHash;
+
   @Column(name = "outcome", length = 16)
   private String outcome;
 
