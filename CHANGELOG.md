@@ -1,4 +1,9 @@
-### [Unreleased]
+### [4.3.0] - 2026-12-06
+
+**Records now describe the action, not just the request.** Every record carries who did it, to what and
+whether it worked, in one shape across all three sources — and a CloudEvents envelope plus a JSON Schema
+so a consumer can route and validate it without a bespoke mapping.
+
 
 - Added `actor`, `action`, `resource` and `outcome` to every record, derived once in the pipeline from
   the principal, method, URL and status so a query is the same regardless of which module produced the

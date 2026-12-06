@@ -34,7 +34,7 @@ Import the BOM once and every module below can then be declared without a versio
 
 ```gradle
 dependencies {
-    implementation platform("io.github.puneet-swarup:api-audit-logging-bom:4.2.0")
+    implementation platform("io.github.puneet-swarup:api-audit-logging-bom:4.3.0")
     implementation "io.github.puneet-swarup:api-audit-logging-starter"
 }
 ```
