@@ -6,7 +6,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -29,7 +28,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * @author Puneet Swarup
  */
 @Slf4j
-@RequiredArgsConstructor
 public class AuditLogSecurityFilter extends OncePerRequestFilter {
 
   /** The HTTP request header that must carry the configured API key. */
@@ -38,6 +36,30 @@ public class AuditLogSecurityFilter extends OncePerRequestFilter {
   private static final String PROTECTED_PATH = "/internal/audit-logs";
 
   private final AuditLoggingProperties properties;
+
+  /** Rate limiter for authenticated callers; {@code null} when rate limiting is disabled. */
+  private final InternalEndpointRateLimiter rateLimiter;
+
+  /**
+   * Creates the filter without rate limiting.
+   *
+   * @param properties the library configuration
+   */
+  public AuditLogSecurityFilter(AuditLoggingProperties properties) {
+    this(properties, null);
+  }
+
+  /**
+   * Creates the filter.
+   *
+   * @param properties the library configuration
+   * @param rateLimiter the rate limiter, or {@code null} to disable limiting
+   */
+  public AuditLogSecurityFilter(
+      AuditLoggingProperties properties, InternalEndpointRateLimiter rateLimiter) {
+    this.properties = properties;
+    this.rateLimiter = rateLimiter;
+  }
 
   @Override
   protected void doFilterInternal(
@@ -74,7 +96,37 @@ public class AuditLogSecurityFilter extends OncePerRequestFilter {
       return;
     }
 
+    // Rate limiting applies only to authenticated callers: an unauthorised flood is answered with a
+    // 401 and never reaches this branch, so it cannot consume another caller's budget.
+    String caller = rateLimiter == null ? null : callerKey(request, providedKey);
+    if (rateLimiter != null && !rateLimiter.tryAcquire(caller, System.currentTimeMillis())) {
+      long retryAfter = rateLimiter.retryAfterSeconds(caller, System.currentTimeMillis());
+      log.warn(
+          "[AuditLog] Rate limit exceeded on {} for caller {} — retry after {}s.",
+          PROTECTED_PATH,
+          caller,
+          retryAfter);
+      response.setHeader("Retry-After", String.valueOf(retryAfter));
+      sendError(response, HttpStatus.TOO_MANY_REQUESTS, "Rate limit exceeded");
+      return;
+    }
+
     chain.doFilter(request, response);
+  }
+
+  /**
+   * Builds the rate-limit key: the key is hashed so the configured secret never becomes a map key
+   * that might be logged, and the address separates two clients sharing one key.
+   *
+   * @param request the current request
+   * @param providedKey the key the caller presented
+   * @return the caller identity
+   */
+  private String callerKey(HttpServletRequest request, String providedKey) {
+    String keyDigest =
+        Integer.toHexString(java.util.Objects.hashCode(providedKey == null ? "" : providedKey));
+    String address = request.getRemoteAddr() == null ? "unknown" : request.getRemoteAddr();
+    return keyDigest + "|" + address;
   }
 
   /**

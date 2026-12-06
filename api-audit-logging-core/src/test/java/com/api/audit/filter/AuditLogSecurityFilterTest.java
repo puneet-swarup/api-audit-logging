@@ -142,4 +142,42 @@ class AuditLogSecurityFilterTest {
     assertThat(res.getStatus()).isEqualTo(401);
     verifyNoInteractions(chain);
   }
+
+  @Test
+  @DisplayName("GIVEN a rate limiter WHEN the caller exceeds it THEN the request is refused with 429")
+  void rateLimitRefusesTheCaller() throws Exception {
+    properties.getInternal().setApiKey("secret-key");
+    InternalEndpointRateLimiter limiter = new InternalEndpointRateLimiter(1, 60_000, 100);
+    AuditLogSecurityFilter limited = new AuditLogSecurityFilter(properties, limiter);
+    MockHttpServletRequest req = new MockHttpServletRequest("GET", "/internal/audit-logs");
+    req.addHeader(AuditLogSecurityFilter.API_KEY_HEADER, "secret-key");
+    req.setRemoteAddr("203.0.113.9");
+    MockHttpServletResponse first = new MockHttpServletResponse();
+    MockHttpServletResponse second = new MockHttpServletResponse();
+
+    limited.doFilterInternal(req, first, chain);
+    limited.doFilterInternal(req, second, chain);
+
+    assertThat(first.getStatus()).isEqualTo(200);
+    assertThat(second.getStatus()).isEqualTo(429);
+    assertThat(second.getHeader("Retry-After")).isNotBlank();
+    verify(chain, times(1)).doFilter(req, first);
+  }
+
+  @Test
+  @DisplayName("GIVEN an unauthorised caller WHEN it floods the endpoint THEN it never reaches the limiter")
+  void unauthenticatedRequestsAreNotRateLimited() throws Exception {
+    properties.getInternal().setApiKey("secret-key");
+    InternalEndpointRateLimiter limiter = new InternalEndpointRateLimiter(1, 60_000, 100);
+    AuditLogSecurityFilter limited = new AuditLogSecurityFilter(properties, limiter);
+    MockHttpServletRequest req = new MockHttpServletRequest("GET", "/internal/audit-logs");
+    req.addHeader(AuditLogSecurityFilter.API_KEY_HEADER, "wrong");
+    req.setRemoteAddr("203.0.113.9");
+    MockHttpServletResponse res = new MockHttpServletResponse();
+
+    limited.doFilterInternal(req, res, chain);
+
+    assertThat(res.getStatus()).isEqualTo(401);
+    assertThat(limiter.trackedCallers()).isZero();
+  }
 }

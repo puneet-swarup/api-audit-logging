@@ -443,6 +443,41 @@ so path-based rules work identically.
 The correlation ID is carried in the reactor `Context` and echoed on the response `X-Correlation-ID`
 header. As with the servlet filter, metadata is captured; reactive bodies are not consumed.
 
+## Hardening the Internal Endpoint
+
+`/internal/audit-logs` reads the same store the application writes to, so it is treated as an
+operator surface rather than an API: it is key-protected (fail-secure when no key is set), and three
+further limits apply.
+
+| Setting | Default | What it prevents |
+|---|---|---|
+| `audit.logging.internal.max-page-size` | `200` | One request pulling the whole table into memory |
+| `audit.logging.internal.rate-limit.enabled` | `true` | A key in a loop draining the audit trail |
+| `audit.logging.internal.rate-limit.requests` / `.window` | `60` / `1m` | — |
+| `audit.logging.internal.audit-access` | `true` | Someone reading the audit log leaving no trace |
+
+A caller asking for more than the page cap is served at the cap rather than rejected, so a legitimate
+script still gets usable data. A caller over the rate limit gets `429` with a `Retry-After` header; the
+limit is tracked per API key and client address, and the tracking map is bounded, so a flood of
+distinct addresses cannot grow it without limit. Unauthenticated requests are rejected with `401`
+before the limiter sees them, so they cannot consume another caller's budget.
+
+Reading the trail writes an `AUDIT_ACCESS` record — the one action someone holding the API key would
+most want to hide — carrying the result count in its tags.
+
+```yaml
+audit:
+  logging:
+    internal:
+      api-key: ${AUDIT_API_KEY}
+      max-page-size: 200
+      audit-access: true
+      rate-limit:
+        enabled: true
+        requests: 60
+        window: 1m
+```
+
 ## Trace Correlation
 
 Every record carries the distributed-tracing identifiers, so an audit search can pull every audited

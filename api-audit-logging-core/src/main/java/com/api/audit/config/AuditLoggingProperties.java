@@ -338,6 +338,47 @@ public class AuditLoggingProperties {
   public static class Internal {
 
     /**
+     * Hard cap on the page size a caller may request.
+     *
+     * <p>The endpoint reads from the same store the application writes to, so an unbounded page size
+     * lets one request pull the whole table into memory. A request above this value is served at this
+     * size rather than rejected, so a caller that asks for too much still gets usable data.
+     */
+    @Positive private int maxPageSize = 200;
+
+    /**
+     * Whether reading the audit trail is itself audited.
+     *
+     * <p>Access to the audit log is the one action an attacker with the API key would most want to
+     * hide, so it is recorded as an {@code AUDIT_ACCESS} record by default.
+     */
+    private boolean auditAccess = true;
+
+    /** Rate limiting for the internal endpoint. */
+    private RateLimit rateLimit = new RateLimit();
+
+    /** Token-window rate limit applied per API key and client address. */
+    @Getter
+    @Setter
+    public static class RateLimit {
+
+      /** Whether rate limiting is applied. */
+      private boolean enabled = true;
+
+      /** Requests allowed per window, per caller. */
+      @Positive private int requests = 60;
+
+      /** The window length. */
+      private java.time.Duration window = java.time.Duration.ofMinutes(1);
+
+      /**
+       * Maximum number of callers tracked at once. The map is bounded so a flood of distinct
+       * addresses cannot grow it without limit.
+       */
+      @Positive private int maxTrackedCallers = 10_000;
+    }
+
+    /**
      * API key required in the {@code X-Audit-Api-Key} request header to access the {@code
      * /internal/audit-logs} endpoint.
      *

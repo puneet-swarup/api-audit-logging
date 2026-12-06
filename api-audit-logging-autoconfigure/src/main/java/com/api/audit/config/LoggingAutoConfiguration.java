@@ -262,7 +262,7 @@ public class LoggingAutoConfiguration {
    */
   @Bean
   public FilterRegistrationBean<AuditLogSecurityFilter> auditSecurityFilterRegistration() {
-    AuditLogSecurityFilter filter = new AuditLogSecurityFilter(properties);
+    AuditLogSecurityFilter filter = new AuditLogSecurityFilter(properties, internalRateLimiter());
     FilterRegistrationBean<AuditLogSecurityFilter> registration =
         new FilterRegistrationBean<>(filter);
     registration.addUrlPatterns("/internal/audit-logs*");
@@ -285,8 +285,24 @@ public class LoggingAutoConfiguration {
   /** Registers the internal audit log controller. */
   @Bean
   @ConditionalOnBean(AuditLogSearchStore.class)
-  public ApiLogController apiLogController(AuditLogSearchStore searchStore) {
-    return new ApiLogController(searchStore);
+  public ApiLogController apiLogController(
+      AuditLogSearchStore searchStore, ApplicationEventPublisher publisher) {
+    return new ApiLogController(searchStore, properties, publisher);
+  }
+
+  /**
+   * Builds the rate limiter for the internal endpoint, or {@code null} when it is disabled.
+   *
+   * @return the limiter, or {@code null}
+   */
+  private com.api.audit.filter.InternalEndpointRateLimiter internalRateLimiter() {
+    com.api.audit.config.AuditLoggingProperties.Internal.RateLimit limit =
+        properties.getInternal().getRateLimit();
+    if (limit == null || !limit.isEnabled()) {
+      return null;
+    }
+    return new com.api.audit.filter.InternalEndpointRateLimiter(
+        limit.getRequests(), limit.getWindow().toMillis(), limit.getMaxTrackedCallers());
   }
 
   @Bean

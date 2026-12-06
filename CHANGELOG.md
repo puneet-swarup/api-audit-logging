@@ -1,5 +1,9 @@
 ### [Unreleased]
 
+- Hardened the internal audit endpoint: page size is capped at `audit.logging.internal.max-page-size`
+  (200 by default), authenticated callers are rate limited per key and address with a `429` and
+  `Retry-After`, and reading the trail now writes an `AUDIT_ACCESS` record so access to the audit log is
+  itself auditable
 - Added `traceId`, `spanId` and `parentSpanId` to every audit record. They are resolved as a set from
   the MDC (Micrometer Tracing) and the W3C `traceparent` header, so a trace id from one source can
   never be paired with a span id from another: `spanId` comes only from the MDC and `parentSpanId` only
