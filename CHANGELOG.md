@@ -1,4 +1,12 @@
-### [Unreleased]
+### [5.0.0] - 2026-12-06
+
+**The record becomes evidence.** Records are linked into a SHA-256 hash chain, so altering or deleting one
+is detectable by anyone holding them; identifiers found in values are masked, so the log stops becoming a
+store of PAN and Aadhaar numbers; and a sink exists where operators actually search.
+
+A major version because the record contract changed shape (`schemaVersion` 4, two new chain fields) and the
+`AuditLogStore` bean is now the chaining decorator.
+
 
 - Added tamper evidence: records are linked into a SHA-256 hash chain (`recordHash` mixed with
   `previousHash`) by a store decorator, so altering or removing a stored record breaks every record after
