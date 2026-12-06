@@ -61,12 +61,19 @@ public class OpenSearchAuditLogAutoConfiguration {
    * application: the sink still works with dynamic mapping, so this only warns.
    */
   private void applyIndexTemplate(RestClient client) {
+    String template = resource("/opensearch/audit-index-template.json");
+    if (template == null) {
+      // Never PUT an empty body over a template that may already be correct in the cluster.
+      org.slf4j.LoggerFactory.getLogger(OpenSearchAuditLogAutoConfiguration.class)
+          .warn("[AuditLog] OpenSearch index template is missing from the classpath; skipping");
+      return;
+    }
     try {
       client
           .put()
           .uri("/_index_template/audit-log-template")
           .header(HttpHeaders.CONTENT_TYPE, "application/json")
-          .body(resource("/opensearch/audit-index-template.json"))
+          .body(template)
           .retrieve()
           .toBodilessEntity();
     } catch (RuntimeException ex) {
@@ -79,9 +86,11 @@ public class OpenSearchAuditLogAutoConfiguration {
 
   private String resource(String path) {
     try (java.io.InputStream in = getClass().getResourceAsStream(path)) {
-      return in == null ? "{}" : new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+      return in == null
+          ? null
+          : new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
     } catch (java.io.IOException ex) {
-      return "{}";
+      return null;
     }
   }
 }
