@@ -1,6 +1,7 @@
 package com.api.audit.filter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -66,12 +67,51 @@ class InternalEndpointRateLimiterTest {
   }
 
   @Test
-  @DisplayName("GIVEN a nonsensical configuration WHEN created THEN it still behaves")
-  void toleratesBadConfiguration() {
-    InternalEndpointRateLimiter limiter = new InternalEndpointRateLimiter(0, 0, 0);
+  @DisplayName("GIVEN a nonsensical configuration WHEN created THEN it fails fast")
+  void rejectsBadConfiguration() {
+    assertThatThrownBy(() -> new InternalEndpointRateLimiter(0, 1_000, 10))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new InternalEndpointRateLimiter(1, 0, 10))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new InternalEndpointRateLimiter(1, 1_000, 0))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
 
-    assertThat(limiter.tryAcquire("caller", 1L)).isTrue();
-    assertThat(limiter.tryAcquire("caller", 1L)).isFalse();
+  @Test
+  @DisplayName("GIVEN a full map of live windows WHEN a new caller arrives THEN it is refused, not evicted in")
+  void refusesNewCallersWhenFullOfLiveWindows() {
+    InternalEndpointRateLimiter limiter = new InternalEndpointRateLimiter(5, 60_000, 2);
+    long now = 1_000L;
+    assertThat(limiter.tryAcquire("a", now)).isTrue();
+    assertThat(limiter.tryAcquire("b", now)).isTrue();
+
+    // Refusing is the safe choice: evicting 'a' would let an attacker reset a legitimate counter.
+    assertThat(limiter.tryAcquire("c", now)).isFalse();
+    assertThat(limiter.trackedCallers()).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("GIVEN a full map of expired windows WHEN a new caller arrives THEN the sweep makes room")
+  void sweepsExpiredWindowsBeforeRefusing() {
+    InternalEndpointRateLimiter limiter = new InternalEndpointRateLimiter(5, 1_000, 2);
+    long now = 1_000L;
+    limiter.tryAcquire("a", now);
+    limiter.tryAcquire("b", now);
+
+    assertThat(limiter.tryAcquire("c", now + 1_000)).isTrue();
     assertThat(limiter.trackedCallers()).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("GIVEN an evicted-free map WHEN a tracked caller returns THEN its count continues")
+  void countersSurviveOtherCallers() {
+    InternalEndpointRateLimiter limiter = new InternalEndpointRateLimiter(2, 60_000, 10);
+    long now = 1_000L;
+    limiter.tryAcquire("a", now);
+    limiter.tryAcquire("b", now);
+    limiter.tryAcquire("a", now);
+
+    assertThat(limiter.tryAcquire("a", now)).isFalse();
+    assertThat(limiter.tryAcquire("b", now)).isTrue();
   }
 }

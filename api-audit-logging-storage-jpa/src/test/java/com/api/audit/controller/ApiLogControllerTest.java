@@ -66,7 +66,8 @@ class ApiLogControllerTest {
             null,
             null,
             null,
-            Pageable.unpaged());
+            Pageable.unpaged(),
+            new org.springframework.mock.web.MockHttpServletRequest("GET", "/internal/audit-logs"));
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
     verify(searchStore, times(1)).search(any(AuditLogQuery.class));
@@ -91,7 +92,8 @@ class ApiLogControllerTest {
         "HTTP_500",
         "module",
         "payments",
-        Pageable.unpaged());
+        Pageable.unpaged(),
+        new org.springframework.mock.web.MockHttpServletRequest("GET", "/internal/audit-logs"));
 
     ArgumentCaptor<AuditLogQuery> captor = ArgumentCaptor.forClass(AuditLogQuery.class);
     verify(searchStore).search(captor.capture());
@@ -111,7 +113,8 @@ class ApiLogControllerTest {
 
     controller.getLogs(
         null, null, null, null, null, null, null, null, null, null, null, null, null,
-        org.springframework.data.domain.PageRequest.of(0, 10_000));
+        org.springframework.data.domain.PageRequest.of(0, 10_000),
+        new org.springframework.mock.web.MockHttpServletRequest("GET", "/internal/audit-logs"));
 
     verify(searchStore).search(captor.capture());
     assertThat(captor.getValue().getSize()).isEqualTo(200);
@@ -125,7 +128,8 @@ class ApiLogControllerTest {
 
     controller.getLogs(
         null, null, null, null, null, null, null, null, null, null, null, null, null,
-        org.springframework.data.domain.PageRequest.of(0, 20));
+        org.springframework.data.domain.PageRequest.of(0, 20),
+        new org.springframework.mock.web.MockHttpServletRequest("GET", "/internal/audit-logs"));
 
     verify(publisher).publishEvent(captor.capture());
     com.api.audit.event.ApiLogEvent event = (com.api.audit.event.ApiLogEvent) captor.getValue();
@@ -142,7 +146,8 @@ class ApiLogControllerTest {
 
     controller.getLogs(
         null, null, null, null, null, null, null, null, null, null, null, null, null,
-        org.springframework.data.domain.PageRequest.of(0, 20));
+        org.springframework.data.domain.PageRequest.of(0, 20),
+        new org.springframework.mock.web.MockHttpServletRequest("GET", "/internal/audit-logs"));
 
     verify(publisher, times(0)).publishEvent(any());
   }

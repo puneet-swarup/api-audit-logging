@@ -1,9 +1,14 @@
 ### [Unreleased]
 
 - Hardened the internal audit endpoint: page size is capped at `audit.logging.internal.max-page-size`
-  (200 by default), authenticated callers are rate limited per key and address with a `429` and
-  `Retry-After`, and reading the trail now writes an `AUDIT_ACCESS` record so access to the audit log is
-  itself auditable
+  (200 by default), authenticated callers are rate limited per client address with a `429` and
+  `Retry-After` (behind a proxy, set `trusted-proxies` so the real client is used), and reading the
+  trail writes an `AUDIT_ACCESS` record carrying the client address and correlation id
+- Fixed an unauthenticated bypass of the internal endpoint: the protected-path check compared the raw
+  request URI, so `/internal/audit-logs;jsessionid=x`, `//internal/audit-logs` and a trailing slash were
+  served without a key. The path is now normalized before the check
+- The internal endpoint is excluded from inbound capture by default, so a read of the audit trail
+  produces one `AUDIT_ACCESS` record rather than an `INCOMING` record as well
 - Added `traceId`, `spanId` and `parentSpanId` to every audit record. They are resolved as a set from
   the MDC (Micrometer Tracing) and the W3C `traceparent` header, so a trace id from one source can
   never be paired with a span id from another: `spanId` comes only from the MDC and `parentSpanId` only

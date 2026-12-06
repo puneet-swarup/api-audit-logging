@@ -88,7 +88,8 @@ public class ApiLogController {
       @RequestParam(name = "tagKey", required = false) String tagKey,
       @RequestParam(name = "tagValue", required = false) String tagValue,
       @PageableDefault(size = 20, sort = "timestamp", direction = Sort.Direction.ASC)
-          Pageable pageable) {
+          Pageable pageable,
+      jakarta.servlet.http.HttpServletRequest request) {
 
     AuditLogQuery query =
         AuditLogQuery.builder()
@@ -112,8 +113,19 @@ public class ApiLogController {
             .build();
 
     AuditLogPage<AuditLogRecord> page = searchStore.search(query);
-    publishAccessRecord(page);
+    publishAccessRecord(page, request);
     return ResponseEntity.ok(page);
+  }
+
+  /** The address the security filter resolved, so the access record names the caller it saw. */
+  private String resolveClientAddress(jakarta.servlet.http.HttpServletRequest request) {
+    if (request == null) {
+      return null;
+    }
+    Object resolved =
+        request.getAttribute(
+            com.api.audit.filter.AuditLogSecurityFilter.CLIENT_ADDRESS_ATTRIBUTE);
+    return resolved instanceof String address ? address : request.getRemoteAddr();
   }
 
   /**
@@ -133,7 +145,8 @@ public class ApiLogController {
    * Records that the audit trail was read. Access to the audit log is the one action someone holding
    * the API key would most want to leave no trace of, so it is audited like any other call.
    */
-  private void publishAccessRecord(AuditLogPage<AuditLogRecord> page) {
+  private void publishAccessRecord(
+      AuditLogPage<AuditLogRecord> page, jakarta.servlet.http.HttpServletRequest request) {
     if (!properties.getInternal().isAuditAccess()) {
       return;
     }
@@ -141,6 +154,7 @@ public class ApiLogController {
       java.util.Map<String, String> tags = new java.util.LinkedHashMap<>();
       tags.put("results", String.valueOf(page.getContent().size()));
       tags.put("total", String.valueOf(page.getTotalElements()));
+      tags.put("authSource", "internal-api-key");
       publisher.publishEvent(
           new com.api.audit.event.ApiLogEvent(
               AuditLogRecord.builder()
@@ -148,8 +162,10 @@ public class ApiLogController {
                   .type("AUDIT_ACCESS")
                   .description("Read of the internal audit endpoint")
                   .url(INTERNAL_ENDPOINT_PATH)
+                  .queryString(request == null ? null : request.getQueryString())
+                  .clientIp(resolveClientAddress(request))
+                  .correlationId(org.slf4j.MDC.get(com.api.audit.context.CorrelationContext.CORRELATION_ID_HEADER))
                   .httpStatus(200)
-                  .principalName("internal-api-key")
                   .tags(tags)
                   .timestamp(java.time.LocalDateTime.now())
                   .build()));

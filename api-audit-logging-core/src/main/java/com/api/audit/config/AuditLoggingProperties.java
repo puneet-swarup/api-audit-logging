@@ -155,7 +155,8 @@ public class AuditLoggingProperties {
      * <p>Exclusions win over inclusions. This is useful for health checks, static assets, or
      * endpoints whose payloads should never be copied into an audit record.
      */
-    private List<String> excludedPaths = new ArrayList<>();
+    private List<String> excludedPaths =
+        new ArrayList<>(List.of("/internal/audit-logs", "/internal/audit-logs/**"));
   }
 
   /** Configuration for automated audit log data retention and cleanup. */
@@ -335,6 +336,7 @@ public class AuditLoggingProperties {
   /** Security configuration for the internal audit log management endpoint. */
   @Getter
   @Setter
+  @jakarta.validation.Valid
   public static class Internal {
 
     /**
@@ -355,9 +357,21 @@ public class AuditLoggingProperties {
     private boolean auditAccess = true;
 
     /** Rate limiting for the internal endpoint. */
+    @jakarta.validation.Valid
+    @org.springframework.boot.context.properties.NestedConfigurationProperty
     private RateLimit rateLimit = new RateLimit();
 
-    /** Token-window rate limit applied per API key and client address. */
+    /**
+     * Proxy addresses whose {@code Forwarded} / {@code X-Forwarded-For} header may be trusted.
+     *
+     * <p>Empty by default, which means the socket peer address is used. Behind an ingress or load
+     * balancer that is the proxy's address for every caller, so all callers share one budget — set
+     * this to the proxy ranges to key the limit on the real client. A header from an address that is
+     * not listed here is ignored, so a caller cannot choose its own identity.
+     */
+    private java.util.List<String> trustedProxies = new java.util.ArrayList<>();
+
+    /** Fixed-window rate limit applied per client address. */
     @Getter
     @Setter
     public static class RateLimit {
@@ -372,8 +386,9 @@ public class AuditLoggingProperties {
       private java.time.Duration window = java.time.Duration.ofMinutes(1);
 
       /**
-       * Maximum number of callers tracked at once. The map is bounded so a flood of distinct
-       * addresses cannot grow it without limit.
+       * Maximum number of callers tracked at once. When the map is full of live windows, a caller
+       * that is not already tracked is refused rather than evicting someone else's counter, so
+       * churn cannot reset another caller's budget.
        */
       @Positive private int maxTrackedCallers = 10_000;
     }
