@@ -13,6 +13,7 @@ import com.api.audit.policy.AuditPolicy;
 import com.api.audit.policy.PathAuditPolicy;
 import com.api.audit.policy.SamplingStrategy;
 import com.api.audit.spi.AuditLogSearchStore;
+import com.api.audit.spi.AuditLogStore;
 import com.api.audit.spi.AuditMetrics;
 import com.api.audit.util.JsonMasker;
 import jakarta.annotation.PostConstruct;
