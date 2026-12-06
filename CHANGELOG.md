@@ -1,4 +1,7 @@
-### [Unreleased]
+### [4.2.0] - 2026-12-06
+
+**A security release with a new capability.** The internal audit endpoint had an unauthenticated
+bypass and no limits; audit records now also carry distributed-tracing identifiers.
 
 - Hardened the internal audit endpoint: page size is capped at `audit.logging.internal.max-page-size`
   (200 by default), authenticated callers are rate limited per client address with a `429` and
