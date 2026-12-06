@@ -31,6 +31,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.core.Ordered;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.annotation.EnableScheduling;
@@ -280,6 +281,27 @@ public class LoggingAutoConfiguration {
   public AuditRetentionScheduler auditRetentionScheduler(
       List<com.api.audit.spi.AuditRetentionPolicy> policies) {
     return new AuditRetentionScheduler(policies, properties);
+  }
+
+  /**
+   * Wraps the configured store in a hash chain so every written record links to the one before it.
+   *
+   * <p>Registered as {@code @Primary} with a distinct bean name: the wrapped store keeps its own name and
+   * type, so the search and retention interfaces the application may inject stay available.
+   *
+   * @param store the store to wrap
+   * @return the chaining decorator
+   */
+  @Bean
+  @Primary
+  @ConditionalOnProperty(
+      prefix = "audit.logging",
+      name = "hash-chain",
+      havingValue = "true",
+      matchIfMissing = true)
+  @ConditionalOnMissingBean(name = "chainedAuditLogStore")
+  public com.api.audit.store.ChainedAuditLogStore chainedAuditLogStore(AuditLogStore store) {
+    return new com.api.audit.store.ChainedAuditLogStore(store);
   }
 
   /** Registers the internal audit log controller. */

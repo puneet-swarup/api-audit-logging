@@ -52,8 +52,9 @@ public class JdbcAuditLogStore implements AuditLogStore, AuditLogSearchStore, Au
       (schema_version, service_name, type, method, description, url, query_string, request_headers,
        response_headers, request_body, response_body, http_status, duration, correlation_id,
        client_ip, user_agent, principal_name, error_type, error_message, tags, timestamp,
-       trace_id, span_id, parent_span_id, actor, action, resource, outcome)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       trace_id, span_id, parent_span_id, actor, action, resource, outcome,
+       record_hash, previous_hash)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       """;
 
   /** Persists one audit record using a simple insert statement. */
@@ -111,7 +112,9 @@ public class JdbcAuditLogStore implements AuditLogStore, AuditLogSearchStore, Au
       record.getActor(),
       record.getAction(),
       record.getResource(),
-      record.getOutcome() == null ? null : record.getOutcome().name()
+      record.getOutcome() == null ? null : record.getOutcome().name(),
+      record.getRecordHash(),
+      record.getPreviousHash()
     };
   }
 
@@ -240,6 +243,8 @@ public class JdbcAuditLogStore implements AuditLogStore, AuditLogSearchStore, Au
         .action(rs.getString("action"))
         .resource(rs.getString("resource"))
         .outcome(parseOutcome(rs.getString("outcome")))
+        .recordHash(rs.getString("record_hash"))
+        .previousHash(rs.getString("previous_hash"))
         .clientIp(rs.getString("client_ip"))
         .userAgent(rs.getString("user_agent"))
         .principalName(rs.getString("principal_name"))

@@ -75,6 +75,15 @@ public class AuditLoggingProperties {
 
   @NestedConfigurationProperty private Flyway flyway = new Flyway();
 
+  /**
+   * Whether records are linked into a hash chain.
+   *
+   * <p>On by default: an audit log that can be edited after the fact is not evidence. Each record
+   * carries a digest of its own content mixed with the previous record's, so altering or removing one
+   * breaks every record after it. Verify with {@code AuditChain.verify(records)}.
+   */
+  private boolean hashChain = true;
+
   /** OpenSearch sink settings. */
   @NestedConfigurationProperty private OpenSearch openSearch = new OpenSearch();
 

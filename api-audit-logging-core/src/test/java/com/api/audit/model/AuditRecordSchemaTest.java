@@ -27,14 +27,14 @@ class AuditRecordSchemaTest {
 
   private JsonNode schema() throws Exception {
     try (InputStream in =
-        getClass().getResourceAsStream("/schema/audit-log-record-v3.schema.json")) {
+        getClass().getResourceAsStream("/schema/audit-log-record-v4.schema.json")) {
       assertThat(in).as("schema resource must ship on the classpath").isNotNull();
       return mapper.readTree(in);
     }
   }
 
   @Test
-  @DisplayName("GIVEN the shipped schema WHEN read THEN it is draft 2020-12 and versioned to 3")
+  @DisplayName("GIVEN the shipped schema WHEN read THEN it is draft 2020-12 and versioned to 4")
   void schemaDeclaresItsVersion() throws Exception {
     JsonNode schema = schema();
 
@@ -55,6 +55,8 @@ class AuditRecordSchemaTest {
             .action("GET")
             .resource("/orders")
             .outcome(AuditOutcome.SUCCESS)
+            .recordHash("a".repeat(64))
+            .previousHash("b".repeat(64))
             .method("GET")
             .description("GET_ORDERS")
             .url("/orders")

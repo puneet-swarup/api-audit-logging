@@ -38,7 +38,7 @@ class AuditRecordSchemaValidationTest {
   static void loadSchema() throws Exception {
     try (InputStream in =
         AuditRecordSchemaValidationTest.class.getResourceAsStream(
-            "/schema/audit-log-record-v3.schema.json")) {
+            "/schema/audit-log-record-v4.schema.json")) {
       assertThat(in).isNotNull();
       schema =
           JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012)

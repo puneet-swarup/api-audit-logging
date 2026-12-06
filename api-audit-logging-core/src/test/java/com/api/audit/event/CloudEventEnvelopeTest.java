@@ -55,7 +55,7 @@ class CloudEventEnvelopeTest {
 
     assertThat(data.get("actor").asText()).isEqualTo("alice");
     assertThat(data.get("outcome").asText()).isEqualTo("SUCCESS");
-    assertThat(data.get("schemaVersion").asInt()).isEqualTo(3);
+    assertThat(data.get("schemaVersion").asInt()).isEqualTo(4);
     assertThat(data.get("httpStatus").asInt()).isEqualTo(200);
   }
 

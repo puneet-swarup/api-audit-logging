@@ -39,6 +39,7 @@ public class ApiLogListener {
   private final JsonMasker jsonMasker;
   private final AuditMetrics auditMetrics;
 
+
   /**
    * Processes and persists the captured audit data asynchronously.
    *
