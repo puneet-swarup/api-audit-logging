@@ -11,6 +11,9 @@ dependencies {
     api 'org.springframework.data:spring-data-commons'
     // Bean Validation API + Hibernate Validator for fail-fast configuration validation
     api 'org.springframework.boot:spring-boot-starter-validation'
+
+    // Validates the published JSON Schema against records the library actually writes.
+    testImplementation 'com.networknt:json-schema-validator:1.5.6'
 }
 
 jar { enabled = true; archiveClassifier.set('') }

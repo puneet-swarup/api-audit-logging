@@ -107,6 +107,18 @@ public class ApiAuditLog {
   @Column(length = 100)
   private String correlationId;
 
+  @Column(name = "actor", length = 255)
+  private String actor;
+
+  @Column(name = "action", length = 255)
+  private String action;
+
+  @Column(name = "resource", columnDefinition = "TEXT")
+  private String resource;
+
+  @Column(name = "outcome", length = 16)
+  private String outcome;
+
   @Column(name = "trace_id", length = 32)
   private String traceId;
 

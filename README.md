@@ -443,6 +443,61 @@ so path-based rules work identically.
 The correlation ID is carried in the reactor `Context` and echoed on the response `X-Correlation-ID`
 header. As with the servlet filter, metadata is captured; reactive bodies are not consumed.
 
+## Normalized Fields and CloudEvents
+
+Every record carries four fields that a SIEM or an auditor asks first, so a query does not have to know
+which module produced the record:
+
+| Field | Derived from | Example |
+|---|---|---|
+| `actor` | `principalName`; left null when the source does not capture identity | `alice` |
+| `action` | `method` | `POST` |
+| `resource` | `url` | `/orders/42` |
+| `outcome` | `DENIED` for an authorization denial, `FAILURE` for an error status or error type, `SUCCESS` for a 2xx/3xx, else `UNKNOWN` | `SUCCESS` |
+
+Derivation happens once, in the pipeline, **before masking** and before the store — so the fields are
+computed from the real values and are then masked like any other field. A source that knows better sets
+the field explicitly and the derivation leaves it alone. A fact the record does not carry stays `null`:
+the library never writes `anonymous` on behalf of a source that does not capture identity, because an
+auditor could not then tell "really unauthenticated" from "not recorded".
+
+### CloudEvents
+
+`CloudEventEnvelope` wraps any record in a [CloudEvents 1.0](https://cloudevents.io/) JSON envelope, so an
+event router, a Kafka bridge or a serverless platform can consume the trail without a bespoke mapping:
+
+```json
+{
+  "specversion": "1.0",
+  "id": "6f1c…",
+  "source": "urn:audit:orders",
+  "type": "io.github.puneet-swarup.audit.auth.login.success",
+  "time": "2026-12-06T10:30:15.000Z",
+  "datacontenttype": "application/json",
+  "subject": "corr-1",
+  "traceparent": "00-4bf9…-00f0…-01",
+  "data": { "...the record, unchanged..." }
+}
+```
+
+The record is carried verbatim under `data`, so a consumer reading the flat JSON keeps working. The
+event `id` is derived from the record's own identity, so a retried or replayed record keeps one id and a
+router can deduplicate on it.
+
+### JSON Schema
+
+`schema/audit-log-record-v3.schema.json` ships on the classpath, so a consumer can validate what it
+receives instead of trusting it. The record is written with every field present, so an unknown value is
+`null` rather than absent — the schema allows that:
+
+```java
+JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012)
+    .getSchema(AuditLogRecord.class.getResourceAsStream("/schema/audit-log-record-v3.schema.json"));
+```
+
+The schema is pinned to the code by a test that fails if a record field is missing from the schema or a
+schema property is never written.
+
 ## Hardening the Internal Endpoint
 
 `/internal/audit-logs` reads the same store the application writes to, so it is treated as an

@@ -79,6 +79,10 @@ public class JpaAuditLogStore implements AuditLogStore, AuditRetentionPolicy {
     entity.setHttpStatus(record.getHttpStatus());
     entity.setDuration(record.getDuration());
     entity.setCorrelationId(record.getCorrelationId());
+    entity.setActor(record.getActor());
+    entity.setAction(record.getAction());
+    entity.setResource(record.getResource());
+    entity.setOutcome(record.getOutcome() == null ? null : record.getOutcome().name());
     entity.setTraceId(record.getTraceId());
     entity.setSpanId(record.getSpanId());
     entity.setParentSpanId(record.getParentSpanId());
