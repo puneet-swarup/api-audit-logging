@@ -2,11 +2,13 @@
 
 - Added `actor`, `action`, `resource` and `outcome` to every record, derived once in the pipeline from
   the principal, method, URL and status so a query is the same regardless of which module produced the
-  record; a source that sets them explicitly is left alone. `schemaVersion` moves to 3
+  record; a source that sets them explicitly is left alone, and a fact the record does not carry stays
+  null rather than being filled with a sentinel. `schemaVersion` moves to 3
 - Added `CloudEventEnvelope`, which wraps a record in a CloudEvents 1.0 JSON envelope with the record
   carried unchanged under `data` and the trace identifiers as an extension attribute
-- Published `schema/audit-log-record-v3.schema.json` on the classpath, with a test that fails if the
-  schema and the record drift apart in either direction
+- Published `schema/audit-log-record-v3.schema.json` on the classpath. Tests fail if the schema and the
+  record drift apart in either direction, and a validator test proves a minimal record and a fully
+  populated one both validate — including the nulls the writer emits
 - The JPA entity, the JDBC insert and the JDBC row mapper carry the four new columns, and
   `V1005__audit_log_normalized_columns.sql` (with an index on `outcome`) ships for all five vendors
 

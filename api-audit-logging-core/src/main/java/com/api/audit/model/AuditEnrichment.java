@@ -1,6 +1,6 @@
 package com.api.audit.model;
 
-import org.springframework.util.StringUtils;
+import java.util.Locale;
 
 /**
  * Derives the normalized {@code actor}, {@code action}, {@code resource} and {@code outcome} fields.
@@ -11,13 +11,17 @@ import org.springframework.util.StringUtils;
  * record is queryable the same way regardless of which module produced it, and a source that knows
  * better can set them explicitly.
  *
- * <p>An explicitly set value always wins; derivation only fills what is missing.
+ * <p><b>A missing fact stays missing.</b> An absent value is left {@code null} rather than filled with a
+ * sentinel: writing {@code anonymous} for a record whose source never captures identity would assert
+ * something the library does not know, and an auditor could not then tell "the caller really was
+ * unauthenticated" from "this module does not record identity".
+ *
+ * <p>An explicitly set value always wins; derivation only fills what is missing. Enrichment is
+ * idempotent — running it twice changes nothing.
  *
  * @author Puneet Swarup
  */
 public final class AuditEnrichment {
-
-  private static final String ANONYMOUS = "anonymous";
 
   private AuditEnrichment() {}
 
@@ -25,17 +29,23 @@ public final class AuditEnrichment {
    * Fills the normalized fields on a record.
    *
    * @param record the record to enrich
-   * @return the enriched record, or the same instance when nothing was missing
+   * @return an enriched copy, or the same instance when nothing was missing
    */
   public static AuditLogRecord enrich(AuditLogRecord record) {
     if (record == null) {
       return null;
     }
-    String actor = firstNonBlank(record.getActor(), record.getPrincipalName(), ANONYMOUS);
-    String resource = firstNonBlank(record.getResource(), record.getUrl(), record.getType());
-    String action = firstNonBlank(record.getAction(), record.getMethod(), record.getType());
+    String actor = hasText(record.getActor()) ? record.getActor() : record.getPrincipalName();
+    String resource = hasText(record.getResource()) ? record.getResource() : record.getUrl();
+    String action = hasText(record.getAction()) ? record.getAction() : record.getMethod();
     AuditOutcome outcome = record.getOutcome() == null ? deriveOutcome(record) : record.getOutcome();
 
+    if (same(actor, record.getActor())
+        && same(action, record.getAction())
+        && same(resource, record.getResource())
+        && outcome == record.getOutcome()) {
+      return record;
+    }
     return record.toBuilder()
         .actor(actor)
         .action(action)
@@ -51,29 +61,25 @@ public final class AuditEnrichment {
    * @return the outcome, never {@code null}
    */
   public static AuditOutcome deriveOutcome(AuditLogRecord record) {
-    String type = record.getType() == null ? "" : record.getType();
+    String type = record.getType() == null ? "" : record.getType().toLowerCase(Locale.ROOT);
     if (type.endsWith("authz.denied")) {
       return AuditOutcome.DENIED;
     }
-    if (record.getErrorType() != null && !record.getErrorType().isBlank()) {
+    if (hasText(record.getErrorType())) {
       return AuditOutcome.FAILURE;
     }
     Integer status = record.getHttpStatus();
     if (status == null) {
       return AuditOutcome.UNKNOWN;
     }
-    if (status >= 400) {
-      return AuditOutcome.FAILURE;
-    }
-    return AuditOutcome.SUCCESS;
+    return status >= 400 ? AuditOutcome.FAILURE : AuditOutcome.SUCCESS;
   }
 
-  private static String firstNonBlank(String... candidates) {
-    for (String candidate : candidates) {
-      if (StringUtils.hasText(candidate)) {
-        return candidate;
-      }
-    }
-    return null;
+  private static boolean same(String left, String right) {
+    return left == null ? right == null : left.equals(right);
+  }
+
+  private static boolean hasText(String value) {
+    return value != null && !value.isBlank();
   }
 }

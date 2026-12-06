@@ -2,38 +2,201 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/puneet-swarup/api-audit-logging/schema/audit-log-record-v3.schema.json",
   "title": "API audit log record",
-  "description": "One audited action. Every field except serviceName and timestamp may be absent; absent means not known, never empty.",
+  "description": "One audited action. The record is written with every field present, so an unknown value is null rather than absent; a null means not known, never empty.",
   "type": "object",
-  "required": ["serviceName", "type", "schemaVersion", "timestamp"],
-  "additionalProperties": false,
+  "required": [
+    "serviceName",
+    "type",
+    "schemaVersion",
+    "timestamp"
+  ],
+  "additionalProperties": true,
   "properties": {
-    "schemaVersion": { "type": "integer", "const": 3 },
-    "serviceName": { "type": "string", "minLength": 1 },
-    "type": { "type": "string", "minLength": 1, "examples": ["INCOMING", "OUTGOING", "auth.login.success", "AUDIT_ACCESS"] },
-    "actor": { "type": "string", "description": "Principal that performed the action, or 'anonymous'." },
-    "action": { "type": "string", "description": "What was done, normally the HTTP method." },
-    "resource": { "type": "string", "description": "What it was done to, normally the URL." },
-    "outcome": { "type": "string", "enum": ["SUCCESS", "FAILURE", "DENIED", "UNKNOWN"] },
-    "method": { "type": "string" },
-    "description": { "type": "string" },
-    "url": { "type": "string" },
-    "queryString": { "type": "string" },
-    "requestHeaders": { "type": "string" },
-    "responseHeaders": { "type": "string" },
-    "requestBody": { "type": "string" },
-    "responseBody": { "type": "string" },
-    "httpStatus": { "type": "integer", "minimum": 100, "maximum": 599 },
-    "duration": { "type": "integer", "minimum": 0 },
-    "correlationId": { "type": "string" },
-    "traceId": { "type": "string", "pattern": "^[0-9a-f]{32}$" },
-    "spanId": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
-    "parentSpanId": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
-    "clientIp": { "type": "string" },
-    "userAgent": { "type": "string" },
-    "principalName": { "type": "string" },
-    "errorType": { "type": "string" },
-    "errorMessage": { "type": "string" },
-    "tags": { "type": "object", "additionalProperties": { "type": "string" } },
-    "timestamp": { "type": "string", "format": "date-time" }
-  }
+    "schemaVersion": {
+      "type": "integer",
+      "const": 3
+    },
+    "serviceName": {
+      "type": "string",
+      "minLength": 1
+    },
+    "type": {
+      "type": "string",
+      "minLength": 1,
+      "examples": [
+        "INCOMING",
+        "OUTGOING",
+        "auth.login.success",
+        "AUDIT_ACCESS"
+      ]
+    },
+    "actor": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Principal that performed the action, or 'anonymous'."
+    },
+    "action": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "What was done, normally the HTTP method."
+    },
+    "resource": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "What it was done to, normally the URL."
+    },
+    "outcome": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "SUCCESS",
+        "FAILURE",
+        "DENIED",
+        "UNKNOWN",
+        null
+      ]
+    },
+    "method": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "description": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "url": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "queryString": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "requestHeaders": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "responseHeaders": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "requestBody": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "responseBody": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "httpStatus": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 100,
+      "maximum": 599
+    },
+    "duration": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "correlationId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "traceId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "spanId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{16}$"
+    },
+    "parentSpanId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{16}$"
+    },
+    "clientIp": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "userAgent": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "principalName": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "errorType": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "errorMessage": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "tags": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "$comment": "schemaVersion is const 3 for records written by this version. A consumer that must accept older records should check the value rather than reject on it."
 }

@@ -450,13 +450,16 @@ which module produced the record:
 
 | Field | Derived from | Example |
 |---|---|---|
-| `actor` | `principalName`, else `anonymous` | `alice` |
-| `action` | `method`, else the record `type` | `POST` |
-| `resource` | `url`, else the record `type` | `/orders/42` |
+| `actor` | `principalName`; left null when the source does not capture identity | `alice` |
+| `action` | `method` | `POST` |
+| `resource` | `url` | `/orders/42` |
 | `outcome` | `DENIED` for an authorization denial, `FAILURE` for an error status or error type, `SUCCESS` for a 2xx/3xx, else `UNKNOWN` | `SUCCESS` |
 
-Derivation happens once, in the pipeline, after masking and before the store. A source that knows better
-sets the field explicitly and the derivation leaves it alone.
+Derivation happens once, in the pipeline, **before masking** and before the store — so the fields are
+computed from the real values and are then masked like any other field. A source that knows better sets
+the field explicitly and the derivation leaves it alone. A fact the record does not carry stays `null`:
+the library never writes `anonymous` on behalf of a source that does not capture identity, because an
+auditor could not then tell "really unauthenticated" from "not recorded".
 
 ### CloudEvents
 
@@ -472,17 +475,20 @@ event router, a Kafka bridge or a serverless platform can consume the trail with
   "time": "2026-12-06T10:30:15.000Z",
   "datacontenttype": "application/json",
   "subject": "corr-1",
-  "traceparent": { "traceid": "4bf9…", "spanid": "00f0…" },
+  "traceparent": "00-4bf9…-00f0…-01",
   "data": { "...the record, unchanged..." }
 }
 ```
 
-The record is carried verbatim under `data`, so a consumer reading the flat JSON keeps working.
+The record is carried verbatim under `data`, so a consumer reading the flat JSON keeps working. The
+event `id` is derived from the record's own identity, so a retried or replayed record keeps one id and a
+router can deduplicate on it.
 
 ### JSON Schema
 
 `schema/audit-log-record-v3.schema.json` ships on the classpath, so a consumer can validate what it
-receives instead of trusting it:
+receives instead of trusting it. The record is written with every field present, so an unknown value is
+`null` rather than absent — the schema allows that:
 
 ```java
 JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012)

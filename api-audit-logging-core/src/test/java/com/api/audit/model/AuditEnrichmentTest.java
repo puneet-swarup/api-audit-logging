@@ -29,12 +29,13 @@ class AuditEnrichmentTest {
   }
 
   @Test
-  @DisplayName("GIVEN no principal WHEN enriched THEN the actor is anonymous, not null")
-  void anonymousActor() {
+  @DisplayName("GIVEN no principal WHEN enriched THEN the actor stays null rather than claiming anonymous")
+  void unknownActorStaysNull() {
     AuditLogRecord enriched =
         AuditEnrichment.enrich(base().method("GET").url("/health").httpStatus(200).build());
 
-    assertThat(enriched.getActor()).isEqualTo("anonymous");
+    // An outbound record never captures identity; writing 'anonymous' would assert something false.
+    assertThat(enriched.getActor()).isNull();
   }
 
   @Test
@@ -70,8 +71,8 @@ class AuditEnrichmentTest {
     AuditLogRecord enriched = AuditEnrichment.enrich(base().build());
 
     assertThat(enriched.getOutcome()).isEqualTo(AuditOutcome.UNKNOWN);
-    assertThat(enriched.getAction()).isEqualTo("INCOMING");
-    assertThat(enriched.getResource()).isEqualTo("INCOMING");
+    assertThat(enriched.getAction()).isNull();
+    assertThat(enriched.getResource()).isNull();
   }
 
   @Test
@@ -98,5 +99,32 @@ class AuditEnrichmentTest {
   @DisplayName("GIVEN a null record WHEN enriched THEN null is returned rather than thrown")
   void nullIsSafe() {
     assertThat(AuditEnrichment.enrich(null)).isNull();
+  }
+
+  @Test
+  @DisplayName("GIVEN an already enriched record WHEN enriched again THEN nothing changes")
+  void isIdempotent() {
+    AuditLogRecord once =
+        AuditEnrichment.enrich(base().principalName("alice").method("GET").url("/o").httpStatus(200).build());
+    AuditLogRecord twice = AuditEnrichment.enrich(once);
+
+    assertThat(twice).isSameAs(once);
+  }
+
+  @Test
+  @DisplayName("GIVEN a record with tags WHEN enriched THEN the tags survive")
+  void tagsSurvive() {
+    AuditLogRecord enriched =
+        AuditEnrichment.enrich(base().principalName("alice").tags(java.util.Map.of("env", "test")).build());
+
+    assertThat(enriched.getTags()).containsEntry("env", "test");
+  }
+
+  @Test
+  @DisplayName("GIVEN a denial in mixed case WHEN enriched THEN it is still DENIED")
+  void denialIsCaseInsensitive() {
+    AuditLogRecord enriched = AuditEnrichment.enrich(base().type("AUTH.Authz.Denied").httpStatus(403).build());
+
+    assertThat(enriched.getOutcome()).isEqualTo(AuditOutcome.DENIED);
   }
 }

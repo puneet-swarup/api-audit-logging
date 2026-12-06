@@ -5,7 +5,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.UUID;
 
 /**
@@ -28,9 +27,6 @@ public final class CloudEventEnvelope {
   /** Prefix for the CloudEvents {@code type} attribute. */
   public static final String TYPE_PREFIX = "io.github.puneet-swarup.audit.";
 
-  private static final DateTimeFormatter TIME_FORMAT =
-      DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
-
   private static final ObjectMapper MAPPER =
       new ObjectMapper()
           .registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule())
@@ -47,22 +43,25 @@ public final class CloudEventEnvelope {
   public static ObjectNode of(AuditLogRecord record) {
     ObjectNode envelope = MAPPER.createObjectNode();
     envelope.put("specversion", SPEC_VERSION);
-    envelope.put("id", UUID.randomUUID().toString());
+    // Deterministic: the same record re-emitted (retry, replay) keeps one event id, so a router that
+    // deduplicates on id can actually do so.
+    envelope.put("id", eventId(record));
     envelope.put("source", sourceOf(record));
     envelope.put("type", TYPE_PREFIX + typeOf(record));
     if (record.getTimestamp() != null) {
-      envelope.put("time", TIME_FORMAT.format(record.getTimestamp().toInstant(ZoneOffset.UTC)));
+      // Full precision: truncating to milliseconds would make the envelope time disagree with the
+      // record timestamp it is supposed to represent.
+      envelope.put("time", java.time.format.DateTimeFormatter.ISO_INSTANT.format(
+          record.getTimestamp().toInstant(ZoneOffset.UTC)));
     }
     envelope.put("datacontenttype", "application/json");
-    if (record.getCorrelationId() != null) {
+    if (record.getCorrelationId() != null && !record.getCorrelationId().isBlank()) {
       envelope.put("subject", record.getCorrelationId());
     }
     if (record.getTraceId() != null) {
-      ObjectNode extensions = envelope.putObject("traceparent");
-      extensions.put("traceid", record.getTraceId());
-      if (record.getSpanId() != null) {
-        extensions.put("spanid", record.getSpanId());
-      }
+      // A string, not an object: CloudEvents extension attribute values are scalars, so an object
+      // here is rejected or stripped by spec-compliant routers.
+      envelope.put("traceparent", traceparent(record));
     }
     envelope.set("data", MAPPER.valueToTree(record));
     return envelope;
@@ -77,6 +76,40 @@ public final class CloudEventEnvelope {
    */
   public static String toJson(AuditLogRecord record) throws JsonProcessingException {
     return MAPPER.writeValueAsString(of(record));
+  }
+
+  /**
+   * Builds the W3C trace-context header value for the record.
+   *
+   * @param record the record
+   * @return the traceparent value, or the bare trace id when no span is known
+   */
+  private static String traceparent(AuditLogRecord record) {
+    if (record.getSpanId() == null) {
+      return record.getTraceId();
+    }
+    return "00-" + record.getTraceId() + "-" + record.getSpanId() + "-01";
+  }
+
+  /**
+   * Derives a stable event id from the facts that identify the event.
+   *
+   * @param record the record
+   * @return a name-based UUID
+   */
+  private static String eventId(AuditLogRecord record) {
+    String identity =
+        record.getServiceName()
+            + "|"
+            + record.getType()
+            + "|"
+            + record.getTimestamp()
+            + "|"
+            + record.getCorrelationId()
+            + "|"
+            + record.getUrl();
+    return UUID.nameUUIDFromBytes(identity.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+        .toString();
   }
 
   private static String sourceOf(AuditLogRecord record) {

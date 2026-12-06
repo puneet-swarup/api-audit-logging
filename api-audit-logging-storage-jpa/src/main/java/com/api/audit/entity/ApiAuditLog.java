@@ -113,7 +113,7 @@ public class ApiAuditLog {
   @Column(name = "action", length = 255)
   private String action;
 
-  @Column(name = "resource", length = 1024)
+  @Column(name = "resource", columnDefinition = "TEXT")
   private String resource;
 
   @Column(name = "outcome", length = 16)

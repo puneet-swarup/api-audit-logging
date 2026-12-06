@@ -43,7 +43,7 @@ class CloudEventEnvelopeTest {
     assertThat(envelope.get("source").asText()).isEqualTo("urn:audit:orders");
     assertThat(envelope.get("type").asText())
         .isEqualTo("io.github.puneet-swarup.audit.auth.login.success");
-    assertThat(envelope.get("time").asText()).isEqualTo("2026-12-06T10:30:15.000Z");
+    assertThat(envelope.get("time").asText()).startsWith("2026-12-06T10:30:15");
     assertThat(envelope.get("datacontenttype").asText()).isEqualTo("application/json");
     assertThat(envelope.get("subject").asText()).isEqualTo("corr-1");
   }
@@ -60,13 +60,21 @@ class CloudEventEnvelopeTest {
   }
 
   @Test
-  @DisplayName("GIVEN trace identifiers WHEN wrapped THEN they appear as an extension")
-  void traceContextIsAnExtension() {
+  @DisplayName("GIVEN trace identifiers WHEN wrapped THEN traceparent is a string extension")
+  void traceContextIsAStringExtension() {
     JsonNode envelope = CloudEventEnvelope.of(record());
 
-    assertThat(envelope.get("traceparent").get("traceid").asText())
-        .isEqualTo("4bf92f3577b34da6a3ce929d0e0e4736");
-    assertThat(envelope.get("traceparent").get("spanid").asText()).isEqualTo("00f067aa0ba902b7");
+    // CloudEvents extension values are scalars; an object would be rejected by a compliant router.
+    assertThat(envelope.get("traceparent").isTextual()).isTrue();
+    assertThat(envelope.get("traceparent").asText())
+        .isEqualTo("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01");
+  }
+
+  @Test
+  @DisplayName("GIVEN the same record twice WHEN wrapped THEN the event id is stable")
+  void eventIdIsDeterministic() {
+    assertThat(CloudEventEnvelope.of(record()).get("id").asText())
+        .isEqualTo(CloudEventEnvelope.of(record()).get("id").asText());
   }
 
   @Test

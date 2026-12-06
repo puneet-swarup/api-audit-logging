@@ -119,6 +119,7 @@ class AuditRecordSchemaTest {
     for (AuditOutcome outcome : AuditOutcome.values()) {
       assertThat(values.toString()).contains(outcome.name());
     }
-    assertThat(values.size()).isEqualTo(AuditOutcome.values().length);
+    // The enum also allows null, because the record writes an unknown outcome as null.
+    assertThat(values.size()).isEqualTo(AuditOutcome.values().length + 1);
   }
 }
