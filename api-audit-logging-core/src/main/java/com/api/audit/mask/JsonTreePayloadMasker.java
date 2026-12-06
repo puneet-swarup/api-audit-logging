@@ -58,6 +58,9 @@ public class JsonTreePayloadMasker implements PayloadMasker {
   private final Set<String> sensitiveKeysLower;
   private final int maxDepth;
 
+  /** Masks identifiers found in string values, whatever the field is called; may be {@code null}. */
+  private SensitiveValueMasker valueMasker;
+
   /**
    * Creates the masker from configuration, merging built-in keys with any configured additional
    * fields. Keys are normalised to lower case for case-insensitive matching.
@@ -65,7 +68,29 @@ public class JsonTreePayloadMasker implements PayloadMasker {
    * @param properties the library configuration properties; never {@code null}
    */
   public JsonTreePayloadMasker(AuditLoggingProperties properties) {
-    this(new ObjectMapper(), properties.getMasking().getAdditionalFields(), DEFAULT_MAX_DEPTH);
+    this(
+        new ObjectMapper(),
+        properties.getMasking().getAdditionalFields(),
+        DEFAULT_MAX_DEPTH,
+        new SensitiveValueMasker(
+            SensitiveValueMasker.parseKinds(properties.getMasking().getValueKinds())));
+  }
+
+  /**
+   * Creates the masker with an explicit value masker.
+   *
+   * @param objectMapper the Jackson mapper to use
+   * @param additionalFields extra sensitive key names; may be {@code null}
+   * @param maxDepth maximum tree depth to walk
+   * @param valueMasker masks identifiers found in string values; may be {@code null}
+   */
+  public JsonTreePayloadMasker(
+      ObjectMapper objectMapper,
+      List<String> additionalFields,
+      int maxDepth,
+      SensitiveValueMasker valueMasker) {
+    this(objectMapper, additionalFields, maxDepth);
+    this.valueMasker = valueMasker;
   }
 
   /**
@@ -102,19 +127,70 @@ public class JsonTreePayloadMasker implements PayloadMasker {
       return payload;
     }
     char first = trimmed.charAt(0);
-    // Only attempt JSON parsing when the payload plausibly looks like a JSON object or array.
+    // Only attempt JSON parsing when the payload plausibly looks like a JSON object or array. A form
+    // body or free text is not JSON, but it can still carry an identifier, so it is value-masked.
     if (first != '{' && first != '[') {
-      return payload;
+      return valueMask(payload);
     }
     try {
       JsonNode root = objectMapper.readTree(trimmed);
       maskNode(root, 0);
+      if (valueMasker != null) {
+        maskValues(root, 0);
+      }
       return objectMapper.writeValueAsString(root);
     } catch (JsonProcessingException ex) {
       // Not valid JSON, or cannot be re-serialized. Leave the payload untouched rather than fail.
       log.debug("[AuditLog] Payload is not valid JSON; leaving it unmasked: {}", ex.getMessage());
       return payload;
     }
+  }
+
+  /**
+   * Applies value masking to every string in the tree, after field-name masking has run.
+   *
+   * @param node the node to walk
+   * @param depth the current depth
+   */
+  private void maskValues(JsonNode node, int depth) {
+    if (node == null || depth > maxDepth) {
+      return;
+    }
+    if (node.isObject()) {
+      ObjectNode object = (ObjectNode) node;
+      Set<String> names = new LinkedHashSet<>();
+      object.fieldNames().forEachRemaining(names::add);
+      for (String name : names) {
+        JsonNode child = object.get(name);
+        if (child.isTextual()) {
+          String masked = valueMasker.mask(child.asText());
+          if (!masked.equals(child.asText())) {
+            object.put(name, masked);
+          }
+        } else {
+          maskValues(child, depth + 1);
+        }
+      }
+      return;
+    }
+    if (node.isArray()) {
+      ArrayNode array = (ArrayNode) node;
+      for (int i = 0; i < array.size(); i++) {
+        JsonNode child = array.get(i);
+        if (child.isTextual()) {
+          String masked = valueMasker.mask(child.asText());
+          if (!masked.equals(child.asText())) {
+            array.set(i, masked);
+          }
+        } else {
+          maskValues(child, depth + 1);
+        }
+      }
+    }
+  }
+
+  private String valueMask(String payload) {
+    return valueMasker == null ? payload : valueMasker.mask(payload);
   }
 
   private void maskNode(JsonNode node, int depth) {

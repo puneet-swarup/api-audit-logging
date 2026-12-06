@@ -127,4 +127,41 @@ class JsonTreePayloadMaskerTest {
   void emptyObjectIsHandled() {
     assertThat(defaultMasker().mask("{}")).isEqualTo("{}");
   }
+
+  @Test
+  @DisplayName("GIVEN a PAN under an innocent key WHEN masked THEN the value is redacted")
+  void masksIdentifiersUnderInnocentKeys() {
+    com.api.audit.config.AuditLoggingProperties properties =
+        new com.api.audit.config.AuditLoggingProperties();
+    JsonTreePayloadMasker masker = new JsonTreePayloadMasker(properties);
+
+    String masked = masker.mask("{\"note\":\"customer ABCDE1234F paid by card 4111111111111111\"}");
+
+    assertThat(masked).contains("[MASKED:PAN]").contains("[MASKED:CARD]");
+    assertThat(masked).doesNotContain("ABCDE1234F").doesNotContain("4111111111111111");
+  }
+
+  @Test
+  @DisplayName("GIVEN a form body WHEN masked THEN identifiers are still redacted")
+  void masksNonJsonBodies() {
+    com.api.audit.config.AuditLoggingProperties properties =
+        new com.api.audit.config.AuditLoggingProperties();
+    JsonTreePayloadMasker masker = new JsonTreePayloadMasker(properties);
+
+    String masked = masker.mask("pan=ABCDE1234F&upi=puneet@okhdfcbank");
+
+    assertThat(masked).contains("[MASKED:PAN]").contains("[MASKED:UPI]");
+    assertThat(masked).doesNotContain("ABCDE1234F");
+  }
+
+  @Test
+  @DisplayName("GIVEN value kinds disabled WHEN masked THEN only field-name masking applies")
+  void valueKindsCanBeDisabled() {
+    com.api.audit.config.AuditLoggingProperties properties =
+        new com.api.audit.config.AuditLoggingProperties();
+    properties.getMasking().setValueKinds(java.util.List.of());
+    JsonTreePayloadMasker masker = new JsonTreePayloadMasker(properties);
+
+    assertThat(masker.mask("{\"note\":\"ABCDE1234F\"}")).contains("ABCDE1234F");
+  }
 }
