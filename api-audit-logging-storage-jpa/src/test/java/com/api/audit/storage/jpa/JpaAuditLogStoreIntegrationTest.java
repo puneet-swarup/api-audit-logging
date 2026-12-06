@@ -64,6 +64,10 @@ class JpaAuditLogStoreIntegrationTest {
         .traceId("4bf92f3577b34da6a3ce929d0e0e4736")
         .spanId("00f067aa0ba902b7")
         .parentSpanId("1111111122222222")
+        .actor("alice")
+        .action("POST")
+        .resource("/orders")
+        .outcome(com.api.audit.model.AuditOutcome.SUCCESS)
         .clientIp("203.0.113.10")
         .userAgent("JUnit")
         .principalName("alice")
@@ -102,6 +106,10 @@ class JpaAuditLogStoreIntegrationTest {
     assertThat(row.getTraceId()).isEqualTo("4bf92f3577b34da6a3ce929d0e0e4736");
     assertThat(row.getSpanId()).isEqualTo("00f067aa0ba902b7");
     assertThat(row.getParentSpanId()).isEqualTo("1111111122222222");
+    assertThat(row.getActor()).isEqualTo("alice");
+    assertThat(row.getAction()).isEqualTo("POST");
+    assertThat(row.getResource()).isEqualTo("/orders");
+    assertThat(row.getOutcome()).isEqualTo("SUCCESS");
     assertThat(row.getUserAgent()).isEqualTo("JUnit");
     assertThat(row.getErrorType()).isEqualTo("None");
     assertThat(row.getErrorMessage()).isEmpty();

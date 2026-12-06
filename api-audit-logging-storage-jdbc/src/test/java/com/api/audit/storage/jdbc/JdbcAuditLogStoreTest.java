@@ -74,7 +74,11 @@ class JdbcAuditLogStoreTest {
             timestamp TIMESTAMP,
             trace_id VARCHAR(32),
             span_id VARCHAR(16),
-            parent_span_id VARCHAR(16)
+            parent_span_id VARCHAR(16),
+            actor VARCHAR(255),
+            action VARCHAR(255),
+            resource VARCHAR(1024),
+            outcome VARCHAR(16)
         )
         """);
 
@@ -103,6 +107,10 @@ class JdbcAuditLogStoreTest {
             .traceId("4bf92f3577b34da6a3ce929d0e0e4736")
             .spanId("00f067aa0ba902b7")
             .parentSpanId("1111111122222222")
+            .actor("puneet")
+            .action("POST")
+            .resource("https://example.org/orders")
+            .outcome(com.api.audit.model.AuditOutcome.SUCCESS)
             .clientIp("10.0.0.15")
             .userAgent("JUnit")
             .principalName("puneet")
@@ -149,6 +157,9 @@ class JdbcAuditLogStoreTest {
     assertThat(record.getTraceId()).isEqualTo("4bf92f3577b34da6a3ce929d0e0e4736");
     assertThat(record.getSpanId()).isEqualTo("00f067aa0ba902b7");
     assertThat(record.getParentSpanId()).isEqualTo("1111111122222222");
+    assertThat(record.getActor()).isEqualTo("puneet");
+    assertThat(record.getAction()).isEqualTo("POST");
+    assertThat(record.getOutcome()).isEqualTo(com.api.audit.model.AuditOutcome.SUCCESS);
     assertThat(record.getClientIp()).isEqualTo("10.0.0.15");
     assertThat(record.getUserAgent()).isEqualTo("JUnit");
     assertThat(record.getPrincipalName()).isEqualTo("puneet");

@@ -52,8 +52,8 @@ public class JdbcAuditLogStore implements AuditLogStore, AuditLogSearchStore, Au
       (schema_version, service_name, type, method, description, url, query_string, request_headers,
        response_headers, request_body, response_body, http_status, duration, correlation_id,
        client_ip, user_agent, principal_name, error_type, error_message, tags, timestamp,
-       trace_id, span_id, parent_span_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       trace_id, span_id, parent_span_id, actor, action, resource, outcome)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       """;
 
   /** Persists one audit record using a simple insert statement. */
@@ -107,7 +107,11 @@ public class JdbcAuditLogStore implements AuditLogStore, AuditLogSearchStore, Au
       Timestamp.valueOf(record.getTimestamp()),
       record.getTraceId(),
       record.getSpanId(),
-      record.getParentSpanId()
+      record.getParentSpanId(),
+      record.getActor(),
+      record.getAction(),
+      record.getResource(),
+      record.getOutcome() == null ? null : record.getOutcome().name()
     };
   }
 
@@ -232,6 +236,10 @@ public class JdbcAuditLogStore implements AuditLogStore, AuditLogSearchStore, Au
         .traceId(rs.getString("trace_id"))
         .spanId(rs.getString("span_id"))
         .parentSpanId(rs.getString("parent_span_id"))
+        .actor(rs.getString("actor"))
+        .action(rs.getString("action"))
+        .resource(rs.getString("resource"))
+        .outcome(parseOutcome(rs.getString("outcome")))
         .clientIp(rs.getString("client_ip"))
         .userAgent(rs.getString("user_agent"))
         .principalName(rs.getString("principal_name"))
@@ -240,6 +248,23 @@ public class JdbcAuditLogStore implements AuditLogStore, AuditLogSearchStore, Au
         .timestamp(rs.getTimestamp("timestamp").toLocalDateTime())
         .tags(parseTags(rs.getString("tags")))
         .build();
+  }
+
+  /**
+   * Reads the outcome column back into the enum, tolerating an unknown value from a newer writer.
+   *
+   * @param value the stored value; may be {@code null}
+   * @return the outcome, or {@code null} when absent or unrecognized
+   */
+  private static com.api.audit.model.AuditOutcome parseOutcome(String value) {
+    if (value == null || value.isBlank()) {
+      return null;
+    }
+    try {
+      return com.api.audit.model.AuditOutcome.valueOf(value);
+    } catch (IllegalArgumentException ex) {
+      return null;
+    }
   }
 
   /**

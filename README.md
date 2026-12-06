@@ -443,6 +443,55 @@ so path-based rules work identically.
 The correlation ID is carried in the reactor `Context` and echoed on the response `X-Correlation-ID`
 header. As with the servlet filter, metadata is captured; reactive bodies are not consumed.
 
+## Normalized Fields and CloudEvents
+
+Every record carries four fields that a SIEM or an auditor asks first, so a query does not have to know
+which module produced the record:
+
+| Field | Derived from | Example |
+|---|---|---|
+| `actor` | `principalName`, else `anonymous` | `alice` |
+| `action` | `method`, else the record `type` | `POST` |
+| `resource` | `url`, else the record `type` | `/orders/42` |
+| `outcome` | `DENIED` for an authorization denial, `FAILURE` for an error status or error type, `SUCCESS` for a 2xx/3xx, else `UNKNOWN` | `SUCCESS` |
+
+Derivation happens once, in the pipeline, after masking and before the store. A source that knows better
+sets the field explicitly and the derivation leaves it alone.
+
+### CloudEvents
+
+`CloudEventEnvelope` wraps any record in a [CloudEvents 1.0](https://cloudevents.io/) JSON envelope, so an
+event router, a Kafka bridge or a serverless platform can consume the trail without a bespoke mapping:
+
+```json
+{
+  "specversion": "1.0",
+  "id": "6f1c…",
+  "source": "urn:audit:orders",
+  "type": "io.github.puneet-swarup.audit.auth.login.success",
+  "time": "2026-12-06T10:30:15.000Z",
+  "datacontenttype": "application/json",
+  "subject": "corr-1",
+  "traceparent": { "traceid": "4bf9…", "spanid": "00f0…" },
+  "data": { "...the record, unchanged..." }
+}
+```
+
+The record is carried verbatim under `data`, so a consumer reading the flat JSON keeps working.
+
+### JSON Schema
+
+`schema/audit-log-record-v3.schema.json` ships on the classpath, so a consumer can validate what it
+receives instead of trusting it:
+
+```java
+JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012)
+    .getSchema(AuditLogRecord.class.getResourceAsStream("/schema/audit-log-record-v3.schema.json"));
+```
+
+The schema is pinned to the code by a test that fails if a record field is missing from the schema or a
+schema property is never written.
+
 ## Hardening the Internal Endpoint
 
 `/internal/audit-logs` reads the same store the application writes to, so it is treated as an

@@ -47,7 +47,7 @@ public class AuditLogRecord {
   @Builder.Default int schemaVersion = CURRENT_SCHEMA_VERSION;
 
   /** The current record schema version emitted by this library. */
-  public static final int CURRENT_SCHEMA_VERSION = 2;
+  public static final int CURRENT_SCHEMA_VERSION = 3;
 
   /**
    * The category of the transaction. Standard values: {@code INCOMING}, {@code OUTGOING}, {@code
@@ -93,6 +93,18 @@ public class AuditLogRecord {
 
   /** Distributed tracing identifier. Propagated via the {@code X-Correlation-ID} header. */
   String correlationId;
+
+  /** Who performed the action: the principal, or {@code anonymous}. Derived when absent. */
+  String actor;
+
+  /** What was done, normally the HTTP method. Derived when absent. */
+  String action;
+
+  /** What it was done to, normally the URL. Derived when absent. */
+  String resource;
+
+  /** Whether the action succeeded, failed or was denied. Derived when absent. */
+  AuditOutcome outcome;
 
   /** W3C trace id of the request, when one could be resolved. */
   String traceId;

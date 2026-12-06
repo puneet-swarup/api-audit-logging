@@ -1,6 +1,7 @@
 package com.api.audit.listener;
 
 import com.api.audit.event.ApiLogEvent;
+import com.api.audit.model.AuditEnrichment;
 import com.api.audit.model.AuditLogRecord;
 import com.api.audit.spi.AuditLogStore;
 import com.api.audit.spi.AuditMetrics;
@@ -53,7 +54,8 @@ public class ApiLogListener {
 
     long started = System.currentTimeMillis();
     try {
-      AuditLogRecord masked = mask(original);
+      // Normalized fields are derived here, once, so every source produces queryable records.
+      AuditLogRecord masked = mask(AuditEnrichment.enrich(original));
       auditLogStore.save(masked);
       auditMetrics.recordSaved(masked, System.currentTimeMillis() - started);
     } catch (Exception e) {
