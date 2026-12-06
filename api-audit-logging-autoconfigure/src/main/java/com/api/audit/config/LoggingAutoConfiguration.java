@@ -301,6 +301,7 @@ public class LoggingAutoConfiguration {
       havingValue = "true",
       matchIfMissing = true)
   @ConditionalOnMissingBean(name = "chainedAuditLogStore")
+  @ConditionalOnBean(AuditLogStore.class)
   public com.api.audit.store.ChainedAuditLogStore chainedAuditLogStore(AuditLogStore store) {
     return new com.api.audit.store.ChainedAuditLogStore(store);
   }
