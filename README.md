@@ -443,6 +443,37 @@ so path-based rules work identically.
 The correlation ID is carried in the reactor `Context` and echoed on the response `X-Correlation-ID`
 header. As with the servlet filter, metadata is captured; reactive bodies are not consumed.
 
+## S3 Archival Sink
+
+`api-audit-logging-storage-s3` writes newline-delimited JSON objects to a bucket, one object per batch, under
+a date and hour prefix.
+
+```yaml
+audit:
+  logging:
+    storage:
+      type: s3
+    s3:
+      bucket: my-audit-archive
+      prefix: audit                 # audit/2026/12/06/14/<uuid>.ndjson
+      region: ap-south-1
+      batch-size: 500
+      endpoint: http://localhost:9000   # MinIO or LocalStack; enables path-style access
+```
+
+```gradle
+implementation "io.github.puneet-swarup:api-audit-logging-storage-s3"
+implementation "software.amazon.awssdk:s3"   // provided by you, not pulled in transitively
+```
+
+Why both this and the OpenSearch sink: OpenSearch answers "what happened in this trace"; S3 answers "show me
+everything from March" without keeping a cluster sized for the retention period, and the archive survives the
+application's database being replaced.
+
+The AWS SDK is `compileOnly`: a host that never enables this sink does not carry it. Hourly prefixes keep the
+object count sane while still letting a partition-aware query engine prune. A failed write is reported to the
+pipeline rather than retried forever — an S3 outage must not become an unbounded buffer in the host.
+
 ## Tamper Evidence
 
 An audit log that can be edited after the fact is not evidence. With `audit.logging.hash-chain` on (the

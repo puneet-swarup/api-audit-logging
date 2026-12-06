@@ -1,5 +1,10 @@
 ### [Unreleased]
 
+- Added `api-audit-logging-storage-s3`: audit records are archived to a bucket as newline-delimited JSON, one
+  object per batch under a date/hour prefix, so long-term retention does not need a search cluster sized for
+  it. The AWS SDK is `compileOnly` so a host that does not enable the sink does not carry it; a custom
+  endpoint enables path-style access for MinIO and LocalStack
+
 - Fixed the security module tagging an OAuth2/OIDC login as `authMechanism=token`, which contradicted the
   README: OIDC logins are interactive and are now tagged `oauth2`
 - Added tests for the cases that were only claimed: a JWT authentication skipped by default and recorded
