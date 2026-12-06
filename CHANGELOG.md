@@ -3,7 +3,9 @@
 - Added tamper evidence: records are linked into a SHA-256 hash chain (`recordHash` mixed with
   `previousHash`) by a store decorator, so altering or removing a stored record breaks every record after
   it. `AuditChain.verify(records)` reports the first broken link. Chaining follows write order and is
-  resumed from the newest stored record after a restart. `schemaVersion` moves to 4, with
+  resumed from the newest stored record after a restart. The decorator is the `AuditLogStore` bean the
+  application injects (`@Primary`), while the concrete store stays available under its own type; set
+  `audit.logging.hash-chain=false` to inject the store directly. `schemaVersion` moves to 4, with
   `V1006__audit_log_chain_columns.sql` for all five vendors and a v4 JSON Schema published alongside v3
 
 - Added `api-audit-logging-storage-opensearch`: records are bulk-indexed into a daily index through the
