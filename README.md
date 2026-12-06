@@ -443,6 +443,43 @@ so path-based rules work identically.
 The correlation ID is carried in the reactor `Context` and echoed on the response `X-Correlation-ID`
 header. As with the servlet filter, metadata is captured; reactive bodies are not consumed.
 
+## OpenSearch Sink
+
+`api-audit-logging-storage-opensearch` indexes records into OpenSearch through its bulk API, so the trail
+is searchable and dashboardable where operators already look.
+
+```yaml
+audit:
+  logging:
+    storage:
+      type: opensearch
+    opensearch:
+      url: http://localhost:9200
+      index-prefix: audit          # daily indices: audit-2026.12.06
+      batch-size: 200
+      username: ${OPENSEARCH_USER}
+      password: ${OPENSEARCH_PASSWORD}
+```
+
+```gradle
+implementation "io.github.puneet-swarup:api-audit-logging-storage-opensearch"
+```
+
+Three decisions worth knowing:
+
+- **REST, not a vendor client.** The bulk endpoint is stable across OpenSearch and Elasticsearch, so a
+  host already running either does not pull in a second version-sensitive client library.
+- **Buffered.** One round trip per record would make the sink the slowest part of every request. Records
+  are flushed when the batch fills, on an explicit `flush()`, and on close.
+- **A failed flush is reported, not retried forever.** An OpenSearch outage would otherwise become an
+  unbounded memory leak, which is a worse failure for a library that must never take its host down. The
+  pipeline records the store failure and carries on.
+
+An index template ships with the module and is applied on startup unless `apply-index-template: false`.
+It maps `actor`, `action`, `resource`, `outcome`, `traceId` and friends as keywords, so a dashboard can
+aggregate without guessing at dynamic mappings, and keeps request and response bodies out of the index
+(`"index": false`) since they are for reading, not searching.
+
 ## Value-Based Masking
 
 Field-name masking redacts a value when its *key* looks sensitive. That leaves the case that matters most

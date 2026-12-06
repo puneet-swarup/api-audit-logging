@@ -75,6 +75,9 @@ public class AuditLoggingProperties {
 
   @NestedConfigurationProperty private Flyway flyway = new Flyway();
 
+  /** OpenSearch sink settings. */
+  @NestedConfigurationProperty private OpenSearch openSearch = new OpenSearch();
+
   @NestedConfigurationProperty private Kafka kafka = new Kafka();
 
   @NestedConfigurationProperty private Storage storage = new Storage();
@@ -463,6 +466,41 @@ public class AuditLoggingProperties {
      */
     private List<String> valueKinds =
         new ArrayList<>(List.of("PAN", "AADHAAR", "CARD", "IFSC", "UPI"));
+  }
+
+  /** Configuration for the OpenSearch sink. */
+  @Getter
+  @Setter
+  public static class OpenSearch {
+
+    /** Base URL of the cluster, for example {@code http://localhost:9200}. */
+    private String url = "http://localhost:9200";
+
+    /** Prefix of the daily index; the date is appended, for example {@code audit-2026.12.06}. */
+    private String indexPrefix = "audit";
+
+    /** Records buffered before one bulk request. */
+    @Positive private int batchSize = 200;
+
+    /** Basic-auth user; leave blank when the cluster is unauthenticated or uses an API key. */
+    private String username;
+
+    /** Basic-auth password. */
+    private String password;
+
+    /** Connect timeout in milliseconds. */
+    @Positive private int connectTimeoutMillis = 2_000;
+
+    /** Read timeout in milliseconds. */
+    @Positive private int readTimeoutMillis = 5_000;
+
+    /**
+     * Whether the index template shipped with this module is applied on startup.
+     *
+     * <p>The template maps {@code actor}, {@code action}, {@code resource} and {@code outcome} as
+     * keywords and the bodies as text, so a dashboard can aggregate on them without a manual mapping.
+     */
+    private boolean applyIndexTemplate = true;
   }
 
   /**

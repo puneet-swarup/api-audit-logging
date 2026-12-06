@@ -1,0 +1,11 @@
+dependencies {
+    api project(':api-audit-logging-core')
+    implementation 'org.springframework.boot:spring-boot-autoconfigure'
+    // Spring's RestClient: a plain HTTP sink keeps this module usable against OpenSearch and
+    // Elasticsearch without pinning a vendor client and its transitive dependencies.
+    implementation 'org.springframework:spring-web'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+}
+
+jar { enabled = true; archiveClassifier.set('') }
