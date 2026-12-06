@@ -78,7 +78,9 @@ class JdbcAuditLogStoreTest {
             actor VARCHAR(255),
             action VARCHAR(255),
             resource VARCHAR(1024),
-            outcome VARCHAR(16)
+            outcome VARCHAR(16),
+            record_hash VARCHAR(64),
+            previous_hash VARCHAR(64)
         )
         """);
 
@@ -111,6 +113,8 @@ class JdbcAuditLogStoreTest {
             .action("POST")
             .resource("https://example.org/orders")
             .outcome(com.api.audit.model.AuditOutcome.SUCCESS)
+            .recordHash("a".repeat(64))
+            .previousHash("b".repeat(64))
             .clientIp("10.0.0.15")
             .userAgent("JUnit")
             .principalName("puneet")
@@ -160,6 +164,8 @@ class JdbcAuditLogStoreTest {
     assertThat(record.getActor()).isEqualTo("puneet");
     assertThat(record.getAction()).isEqualTo("POST");
     assertThat(record.getOutcome()).isEqualTo(com.api.audit.model.AuditOutcome.SUCCESS);
+    assertThat(record.getRecordHash()).isEqualTo("a".repeat(64));
+    assertThat(record.getPreviousHash()).isEqualTo("b".repeat(64));
     assertThat(record.getClientIp()).isEqualTo("10.0.0.15");
     assertThat(record.getUserAgent()).isEqualTo("JUnit");
     assertThat(record.getPrincipalName()).isEqualTo("puneet");
