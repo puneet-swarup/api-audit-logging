@@ -6,6 +6,7 @@ import com.api.audit.query.AuditLogQuery;
 import com.api.audit.spi.AuditLogSearchStore;
 import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
@@ -29,12 +30,23 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * @author Puneet Swarup
  */
+@Slf4j
 @RestController
-@RequestMapping("/internal/audit-logs")
+@RequestMapping(ApiLogController.INTERNAL_ENDPOINT_PATH)
 @RequiredArgsConstructor
 public class ApiLogController {
 
+  /** The endpoint this controller serves. */
+  public static final String INTERNAL_ENDPOINT_PATH = "/internal/audit-logs";
+
+  private static final int DEFAULT_PAGE_SIZE = 20;
+
   private final AuditLogSearchStore searchStore;
+  private final com.api.audit.config.AuditLoggingProperties properties;
+  private final org.springframework.context.ApplicationEventPublisher publisher;
+
+  @org.springframework.beans.factory.annotation.Value("${spring.application.name:unknown-service}")
+  private String appName;
 
   /**
    * Retrieves a paginated list of audit logs based on optional search criteria. All filter
@@ -76,7 +88,8 @@ public class ApiLogController {
       @RequestParam(name = "tagKey", required = false) String tagKey,
       @RequestParam(name = "tagValue", required = false) String tagValue,
       @PageableDefault(size = 20, sort = "timestamp", direction = Sort.Direction.ASC)
-          Pageable pageable) {
+          Pageable pageable,
+      jakarta.servlet.http.HttpServletRequest request) {
 
     AuditLogQuery query =
         AuditLogQuery.builder()
@@ -94,12 +107,72 @@ public class ApiLogController {
             .tagKey(tagKey)
             .tagValue(tagValue)
             .page(pageable.isPaged() ? pageable.getPageNumber() : 0)
-            .size(pageable.isPaged() ? pageable.getPageSize() : 20)
+            .size(effectivePageSize(pageable))
             .sortBy(resolveSortField(pageable))
             .sortAscending(resolveSortAscending(pageable))
             .build();
 
-    return ResponseEntity.ok(searchStore.search(query));
+    AuditLogPage<AuditLogRecord> page = searchStore.search(query);
+    publishAccessRecord(page, request);
+    return ResponseEntity.ok(page);
+  }
+
+  /** The address the security filter resolved, so the access record names the caller it saw. */
+  private String resolveClientAddress(jakarta.servlet.http.HttpServletRequest request) {
+    if (request == null) {
+      return null;
+    }
+    Object resolved =
+        request.getAttribute(
+            com.api.audit.filter.AuditLogSecurityFilter.CLIENT_ADDRESS_ATTRIBUTE);
+    return resolved instanceof String address ? address : request.getRemoteAddr();
+  }
+
+  /**
+   * Caps the page size a caller may request. A caller asking for more than the cap is served at the
+   * cap rather than rejected, so a legitimate script still gets usable data.
+   */
+  private int effectivePageSize(Pageable pageable) {
+    int requested = pageable.isPaged() ? pageable.getPageSize() : DEFAULT_PAGE_SIZE;
+    if (requested <= 0) {
+      return DEFAULT_PAGE_SIZE;
+    }
+    int max = properties.getInternal().getMaxPageSize();
+    return max > 0 ? Math.min(requested, max) : DEFAULT_PAGE_SIZE;
+  }
+
+  /**
+   * Records that the audit trail was read. Access to the audit log is the one action someone holding
+   * the API key would most want to leave no trace of, so it is audited like any other call.
+   */
+  private void publishAccessRecord(
+      AuditLogPage<AuditLogRecord> page, jakarta.servlet.http.HttpServletRequest request) {
+    if (!properties.getInternal().isAuditAccess()) {
+      return;
+    }
+    try {
+      java.util.Map<String, String> tags = new java.util.LinkedHashMap<>();
+      tags.put("results", String.valueOf(page.getContent().size()));
+      tags.put("total", String.valueOf(page.getTotalElements()));
+      tags.put("authSource", "internal-api-key");
+      publisher.publishEvent(
+          new com.api.audit.event.ApiLogEvent(
+              AuditLogRecord.builder()
+                  .serviceName(appName)
+                  .type("AUDIT_ACCESS")
+                  .description("Read of the internal audit endpoint")
+                  .url(INTERNAL_ENDPOINT_PATH)
+                  .queryString(request == null ? null : request.getQueryString())
+                  .clientIp(resolveClientAddress(request))
+                  .correlationId(org.slf4j.MDC.get(com.api.audit.context.CorrelationContext.CORRELATION_ID_HEADER))
+                  .httpStatus(200)
+                  .tags(tags)
+                  .timestamp(java.time.LocalDateTime.now())
+                  .build()));
+    } catch (RuntimeException ex) {
+      // Never let the audit of an audit read break the read itself.
+      log.error("[AuditLog] failed to record access to the internal endpoint: {}", ex.getMessage());
+    }
   }
 
   private String resolveSortField(Pageable pageable) {

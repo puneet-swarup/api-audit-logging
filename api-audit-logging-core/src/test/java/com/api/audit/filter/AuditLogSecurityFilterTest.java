@@ -142,4 +142,122 @@ class AuditLogSecurityFilterTest {
     assertThat(res.getStatus()).isEqualTo(401);
     verifyNoInteractions(chain);
   }
+
+  @Test
+  @DisplayName("GIVEN a rate limiter WHEN the caller exceeds it THEN the request is refused with 429")
+  void rateLimitRefusesTheCaller() throws Exception {
+    properties.getInternal().setApiKey("secret-key");
+    InternalEndpointRateLimiter limiter = new InternalEndpointRateLimiter(1, 60_000, 100);
+    AuditLogSecurityFilter limited = new AuditLogSecurityFilter(properties, limiter);
+    MockHttpServletRequest req = new MockHttpServletRequest("GET", "/internal/audit-logs");
+    req.addHeader(AuditLogSecurityFilter.API_KEY_HEADER, "secret-key");
+    req.setRemoteAddr("203.0.113.9");
+    MockHttpServletResponse first = new MockHttpServletResponse();
+    MockHttpServletResponse second = new MockHttpServletResponse();
+
+    limited.doFilterInternal(req, first, chain);
+    limited.doFilterInternal(req, second, chain);
+
+    assertThat(first.getStatus()).isEqualTo(200);
+    assertThat(second.getStatus()).isEqualTo(429);
+    assertThat(second.getHeader("Retry-After")).isNotBlank();
+    verify(chain, times(1)).doFilter(req, first);
+  }
+
+  @Test
+  @DisplayName("GIVEN an unauthorised caller WHEN it floods the endpoint THEN it never reaches the limiter")
+  void unauthenticatedRequestsAreNotRateLimited() throws Exception {
+    properties.getInternal().setApiKey("secret-key");
+    InternalEndpointRateLimiter limiter = new InternalEndpointRateLimiter(1, 60_000, 100);
+    AuditLogSecurityFilter limited = new AuditLogSecurityFilter(properties, limiter);
+    MockHttpServletRequest req = new MockHttpServletRequest("GET", "/internal/audit-logs");
+    req.addHeader(AuditLogSecurityFilter.API_KEY_HEADER, "wrong");
+    req.setRemoteAddr("203.0.113.9");
+    MockHttpServletResponse res = new MockHttpServletResponse();
+
+    limited.doFilterInternal(req, res, chain);
+
+    assertThat(res.getStatus()).isEqualTo(401);
+    assertThat(limiter.trackedCallers()).isZero();
+  }
+
+  @Test
+  @DisplayName("GIVEN a path parameter WHEN requesting the endpoint THEN the key is still required")
+  void pathParametersDoNotBypassTheKeyCheck() throws Exception {
+    properties.getInternal().setApiKey("secret-key");
+    MockHttpServletRequest req =
+        new MockHttpServletRequest("GET", "/internal/audit-logs;jsessionid=abc123");
+    MockHttpServletResponse res = new MockHttpServletResponse();
+
+    filter.doFilterInternal(req, res, chain);
+
+    assertThat(res.getStatus()).isEqualTo(401);
+    verify(chain, never()).doFilter(req, res);
+  }
+
+  @Test
+  @DisplayName("GIVEN a duplicate slash WHEN requesting the endpoint THEN the key is still required")
+  void duplicateSlashesDoNotBypassTheKeyCheck() throws Exception {
+    properties.getInternal().setApiKey("secret-key");
+    MockHttpServletRequest req = new MockHttpServletRequest("GET", "//internal/audit-logs");
+    MockHttpServletResponse res = new MockHttpServletResponse();
+
+    filter.doFilterInternal(req, res, chain);
+
+    assertThat(res.getStatus()).isEqualTo(401);
+    verify(chain, never()).doFilter(req, res);
+  }
+
+  @Test
+  @DisplayName("GIVEN a trailing slash WHEN requesting the endpoint THEN the key is still required")
+  void trailingSlashDoesNotBypassTheKeyCheck() throws Exception {
+    properties.getInternal().setApiKey("secret-key");
+    MockHttpServletRequest req = new MockHttpServletRequest("GET", "/internal/audit-logs/");
+    MockHttpServletResponse res = new MockHttpServletResponse();
+
+    filter.doFilterInternal(req, res, chain);
+
+    assertThat(res.getStatus()).isEqualTo(401);
+    verify(chain, never()).doFilter(req, res);
+  }
+
+  @Test
+  @DisplayName("GIVEN an untrusted peer WHEN it sends X-Forwarded-For THEN the socket address is used")
+  void forwardedHeaderIsIgnoredFromAnUntrustedPeer() {
+    properties.getInternal().setApiKey("secret-key");
+    MockHttpServletRequest req = new MockHttpServletRequest("GET", "/internal/audit-logs");
+    req.setRemoteAddr("203.0.113.5");
+    req.addHeader("X-Forwarded-For", "198.51.100.9");
+
+    assertThat(filter.clientAddress(req)).isEqualTo("203.0.113.5");
+  }
+
+  @Test
+  @DisplayName("GIVEN a trusted proxy WHEN it forwards a chain THEN the right-most untrusted hop is used")
+  void forwardedHeaderIsUsedBehindATrustedProxy() {
+    properties.getInternal().setApiKey("secret-key");
+    properties.getInternal().setTrustedProxies(java.util.List.of("10.0.0.0/8"));
+    MockHttpServletRequest req = new MockHttpServletRequest("GET", "/internal/audit-logs");
+    req.setRemoteAddr("10.1.2.3");
+    req.addHeader("X-Forwarded-For", "198.51.100.9, 10.9.9.9");
+
+    assertThat(filter.clientAddress(req)).isEqualTo("198.51.100.9");
+  }
+
+  @Test
+  @DisplayName("GIVEN an authenticated read WHEN it passes THEN the resolved address is pinned")
+  void resolvedAddressIsPinnedForTheAccessRecord() throws Exception {
+    properties.getInternal().setApiKey("secret-key");
+    InternalEndpointRateLimiter limiter = new InternalEndpointRateLimiter(5, 60_000, 100);
+    AuditLogSecurityFilter limited = new AuditLogSecurityFilter(properties, limiter);
+    MockHttpServletRequest req = new MockHttpServletRequest("GET", "/internal/audit-logs");
+    req.addHeader(AuditLogSecurityFilter.API_KEY_HEADER, "secret-key");
+    req.setRemoteAddr("203.0.113.7");
+    MockHttpServletResponse res = new MockHttpServletResponse();
+
+    limited.doFilterInternal(req, res, chain);
+
+    assertThat(req.getAttribute(AuditLogSecurityFilter.CLIENT_ADDRESS_ATTRIBUTE))
+        .isEqualTo("203.0.113.7");
+  }
 }

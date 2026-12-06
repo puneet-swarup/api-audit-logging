@@ -155,7 +155,8 @@ public class AuditLoggingProperties {
      * <p>Exclusions win over inclusions. This is useful for health checks, static assets, or
      * endpoints whose payloads should never be copied into an audit record.
      */
-    private List<String> excludedPaths = new ArrayList<>();
+    private List<String> excludedPaths =
+        new ArrayList<>(List.of("/internal/audit-logs", "/internal/audit-logs/**"));
   }
 
   /** Configuration for automated audit log data retention and cleanup. */
@@ -335,7 +336,62 @@ public class AuditLoggingProperties {
   /** Security configuration for the internal audit log management endpoint. */
   @Getter
   @Setter
+  @jakarta.validation.Valid
   public static class Internal {
+
+    /**
+     * Hard cap on the page size a caller may request.
+     *
+     * <p>The endpoint reads from the same store the application writes to, so an unbounded page size
+     * lets one request pull the whole table into memory. A request above this value is served at this
+     * size rather than rejected, so a caller that asks for too much still gets usable data.
+     */
+    @Positive private int maxPageSize = 200;
+
+    /**
+     * Whether reading the audit trail is itself audited.
+     *
+     * <p>Access to the audit log is the one action an attacker with the API key would most want to
+     * hide, so it is recorded as an {@code AUDIT_ACCESS} record by default.
+     */
+    private boolean auditAccess = true;
+
+    /** Rate limiting for the internal endpoint. */
+    @jakarta.validation.Valid
+    @org.springframework.boot.context.properties.NestedConfigurationProperty
+    private RateLimit rateLimit = new RateLimit();
+
+    /**
+     * Proxy addresses whose {@code Forwarded} / {@code X-Forwarded-For} header may be trusted.
+     *
+     * <p>Empty by default, which means the socket peer address is used. Behind an ingress or load
+     * balancer that is the proxy's address for every caller, so all callers share one budget — set
+     * this to the proxy ranges to key the limit on the real client. A header from an address that is
+     * not listed here is ignored, so a caller cannot choose its own identity.
+     */
+    private java.util.List<String> trustedProxies = new java.util.ArrayList<>();
+
+    /** Fixed-window rate limit applied per client address. */
+    @Getter
+    @Setter
+    public static class RateLimit {
+
+      /** Whether rate limiting is applied. */
+      private boolean enabled = true;
+
+      /** Requests allowed per window, per caller. */
+      @Positive private int requests = 60;
+
+      /** The window length. */
+      private java.time.Duration window = java.time.Duration.ofMinutes(1);
+
+      /**
+       * Maximum number of callers tracked at once. When the map is full of live windows, a caller
+       * that is not already tracked is refused rather than evicting someone else's counter, so
+       * churn cannot reset another caller's budget.
+       */
+      @Positive private int maxTrackedCallers = 10_000;
+    }
 
     /**
      * API key required in the {@code X-Audit-Api-Key} request header to access the {@code

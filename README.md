@@ -443,6 +443,55 @@ so path-based rules work identically.
 The correlation ID is carried in the reactor `Context` and echoed on the response `X-Correlation-ID`
 header. As with the servlet filter, metadata is captured; reactive bodies are not consumed.
 
+## Hardening the Internal Endpoint
+
+`/internal/audit-logs` reads the same store the application writes to, so it is treated as an
+operator surface rather than an API: it is key-protected (fail-secure when no key is set), and three
+further limits apply.
+
+| Setting | Default | What it prevents |
+|---|---|---|
+| `audit.logging.internal.max-page-size` | `200` | One request pulling the whole table into memory |
+| `audit.logging.internal.rate-limit.enabled` | `true` | A key in a loop draining the audit trail |
+| `audit.logging.internal.rate-limit.requests` / `.window` | `60` / `1m` | — |
+| `audit.logging.internal.audit-access` | `true` | Someone reading the audit log leaving no trace |
+
+A caller asking for more than the page cap is served at the cap rather than rejected, so a legitimate
+script still gets usable data. A caller over the rate limit gets `429` with a `Retry-After` header.
+The limit is tracked per **client address** — the API key is one deployment-wide secret, so keying on
+it would add no isolation, and any digest of it would be a fingerprint of the credential in the logs.
+Unauthenticated requests are rejected with `401` before the limiter sees them, so they cannot consume
+another caller's budget.
+
+Behind a proxy every caller shares the proxy's address. Set `audit.logging.internal.trusted-proxies` to
+the proxy ranges (CIDR or exact addresses) and the right-most untrusted `X-Forwarded-For` hop is used
+instead; a forwarded header from an untrusted peer is ignored, so a caller cannot choose its own
+identity. The tracking map is bounded: when it is full of live windows a new caller is refused rather
+than evicting someone else's counter, so address churn cannot reset a legitimate budget.
+
+The protected-path match strips path parameters (`;jsessionid=...`), duplicate slashes and a trailing
+slash before comparing, because the container serves `/internal/audit-logs;jsessionid=x` from the same
+endpoint and comparing the raw URI let those forms through unauthenticated.
+
+Reading the trail writes an `AUDIT_ACCESS` record — the one action someone holding the API key would
+most want to hide — carrying the client address, the correlation id, the result count and the total in
+its tags. The internal endpoint is excluded from inbound capture by default, so one read is one record
+rather than two.
+
+```yaml
+audit:
+  logging:
+    internal:
+      api-key: ${AUDIT_API_KEY}
+      max-page-size: 200
+      trusted-proxies: ["10.0.0.0/8"]
+      audit-access: true
+      rate-limit:
+        enabled: true
+        requests: 60
+        window: 1m
+```
+
 ## Trace Correlation
 
 Every record carries the distributed-tracing identifiers, so an audit search can pull every audited

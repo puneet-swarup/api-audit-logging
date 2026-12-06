@@ -6,7 +6,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -29,7 +28,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * @author Puneet Swarup
  */
 @Slf4j
-@RequiredArgsConstructor
 public class AuditLogSecurityFilter extends OncePerRequestFilter {
 
   /** The HTTP request header that must carry the configured API key. */
@@ -37,7 +35,34 @@ public class AuditLogSecurityFilter extends OncePerRequestFilter {
 
   private static final String PROTECTED_PATH = "/internal/audit-logs";
 
+  /** Request attribute carrying the resolved client address for the access record. */
+  public static final String CLIENT_ADDRESS_ATTRIBUTE = "AUDIT_LOG_INTERNAL_CLIENT_ADDRESS";
+
   private final AuditLoggingProperties properties;
+
+  /** Rate limiter for authenticated callers; {@code null} when rate limiting is disabled. */
+  private final InternalEndpointRateLimiter rateLimiter;
+
+  /**
+   * Creates the filter without rate limiting.
+   *
+   * @param properties the library configuration
+   */
+  public AuditLogSecurityFilter(AuditLoggingProperties properties) {
+    this(properties, null);
+  }
+
+  /**
+   * Creates the filter.
+   *
+   * @param properties the library configuration
+   * @param rateLimiter the rate limiter, or {@code null} to disable limiting
+   */
+  public AuditLogSecurityFilter(
+      AuditLoggingProperties properties, InternalEndpointRateLimiter rateLimiter) {
+    this.properties = properties;
+    this.rateLimiter = rateLimiter;
+  }
 
   @Override
   protected void doFilterInternal(
@@ -74,7 +99,94 @@ public class AuditLogSecurityFilter extends OncePerRequestFilter {
       return;
     }
 
+    // Rate limiting applies only to authenticated callers: an unauthorised flood is answered with a
+    // 401 and never reaches this branch, so it cannot consume another caller's budget. The identity
+    // is the client address alone — the API key is a single deployment-wide secret, so it would add
+    // no isolation, and any digest of it would be a crackable fingerprint in the logs.
+    String caller = rateLimiter == null ? null : clientAddress(request);
+    if (rateLimiter != null && !rateLimiter.tryAcquire(caller, System.currentTimeMillis())) {
+      long retryAfter = rateLimiter.retryAfterSeconds(caller, System.currentTimeMillis());
+      log.warn(
+          "[AuditLog] Rate limit exceeded on {} for caller {} — retry after {}s.",
+          PROTECTED_PATH,
+          caller,
+          retryAfter);
+      response.setHeader("Retry-After", String.valueOf(retryAfter));
+      sendError(response, HttpStatus.TOO_MANY_REQUESTS, "Rate limit exceeded");
+      return;
+    }
+    request.setAttribute(CLIENT_ADDRESS_ATTRIBUTE, caller);
+
     chain.doFilter(request, response);
+  }
+
+  /**
+   * Resolves the client address used for rate limiting and for the access record.
+   *
+   * <p>The socket peer is used unless it is a configured trusted proxy, in which case the right-most
+   * untrusted entry of {@code X-Forwarded-For} is used. A forwarded header from an untrusted peer is
+   * ignored, so a caller cannot pick its own identity and escape the limit.
+   *
+   * @param request the current request
+   * @return the client address, never {@code null}
+   */
+  String clientAddress(HttpServletRequest request) {
+    String peer = request.getRemoteAddr();
+    if (peer == null) {
+      return "unknown";
+    }
+    java.util.List<String> trusted = properties.getInternal().getTrustedProxies();
+    if (trusted == null || trusted.isEmpty() || !isTrustedProxy(peer, trusted)) {
+      return peer;
+    }
+    String forwarded = request.getHeader("X-Forwarded-For");
+    if (forwarded == null || forwarded.isBlank()) {
+      return peer;
+    }
+    String[] hops = forwarded.split(",");
+    for (int i = hops.length - 1; i >= 0; i--) {
+      String hop = hops[i].trim();
+      if (!hop.isEmpty() && !isTrustedProxy(hop, trusted)) {
+        return hop;
+      }
+    }
+    return hops[0].trim();
+  }
+
+  private boolean isTrustedProxy(String address, java.util.List<String> trusted) {
+    for (String entry : trusted) {
+      String candidate = entry == null ? "" : entry.trim();
+      if (candidate.isEmpty()) {
+        continue;
+      }
+      if (candidate.equals(address)) {
+        return true;
+      }
+      int slash = candidate.indexOf('/');
+      if (slash > 0 && inCidr(address, candidate)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Minimal CIDR check for IPv4; IPv6 entries must be listed individually. */
+  private boolean inCidr(String address, String cidr) {
+    try {
+      String network = cidr.substring(0, cidr.indexOf('/'));
+      int bits = Integer.parseInt(cidr.substring(cidr.indexOf('/') + 1));
+      byte[] addressBytes = java.net.InetAddress.getByName(address).getAddress();
+      byte[] networkBytes = java.net.InetAddress.getByName(network).getAddress();
+      if (addressBytes.length != 4 || networkBytes.length != 4 || bits < 0 || bits > 32) {
+        return false;
+      }
+      int mask = bits == 0 ? 0 : -1 << (32 - bits);
+      int a = java.nio.ByteBuffer.wrap(addressBytes).getInt();
+      int n = java.nio.ByteBuffer.wrap(networkBytes).getInt();
+      return (a & mask) == (n & mask);
+    } catch (RuntimeException | java.net.UnknownHostException ex) {
+      return false;
+    }
   }
 
   /**
@@ -95,10 +207,39 @@ public class AuditLogSecurityFilter extends OncePerRequestFilter {
     }
     String contextPath = request.getContextPath();
     if (contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath)) {
-      String stripped = uri.substring(contextPath.length());
-      return stripped.isEmpty() ? "/" : stripped;
+      uri = uri.substring(contextPath.length());
     }
-    return uri;
+    String normalized = normalizePath(uri);
+    return normalized.isEmpty() ? "/" : normalized;
+  }
+
+  /**
+   * Normalizes a request path before the protected-path check.
+   *
+   * <p>Servlet containers accept path parameters ({@code /internal/audit-logs;jsessionid=x}) and
+   * duplicate slashes ({@code //internal/audit-logs}), both of which reach the servlet for the same
+   * endpoint. Comparing the raw URI let either form slip past the key check and be served
+   * unauthenticated, so the path is stripped of path parameters, duplicate slashes and a trailing
+   * slash before it is compared.
+   *
+   * @param path the raw path relative to the context path
+   * @return the normalized path
+   */
+  static String normalizePath(String path) {
+    if (path == null || path.isEmpty()) {
+      return "";
+    }
+    StringBuilder out = new StringBuilder(path.length());
+    for (String segment : path.split("/", -1)) {
+      int semicolon = segment.indexOf(';');
+      String clean = semicolon >= 0 ? segment.substring(0, semicolon) : segment;
+      if (clean.isEmpty()) {
+        // Collapses the leading slash, duplicate slashes and a trailing slash in one pass.
+        continue;
+      }
+      out.append('/').append(clean);
+    }
+    return out.length() == 0 ? "/" : out.toString();
   }
 
   /**
