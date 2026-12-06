@@ -1,5 +1,10 @@
 ### [Unreleased]
 
+- Added `api-audit-logging-storage-opensearch`: records are bulk-indexed into a daily index through the
+  OpenSearch REST API, which also works against Elasticsearch, with a shipped index template that maps
+  the normalized fields as keywords and keeps payload bodies out of the index. Buffered with a bounded
+  failure path: a failed flush is reported rather than retried without limit
+
 - Added value-based masking: PAN, Aadhaar, card, IFSC and UPI identifiers are now redacted wherever they
   appear in a string value, not only under a sensitive key, so an identifier in a free-text field or a
   form body no longer lands in the audit store for the whole retention period. Aadhaar and card numbers

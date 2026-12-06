@@ -1,0 +1,35 @@
+{
+  "index_patterns": ["audit-*"],
+  "template": {
+    "settings": { "number_of_shards": 1, "number_of_replicas": 0 },
+    "mappings": {
+      "dynamic": true,
+      "properties": {
+        "timestamp": { "type": "date" },
+        "schemaVersion": { "type": "integer" },
+        "serviceName": { "type": "keyword" },
+        "type": { "type": "keyword" },
+        "actor": { "type": "keyword" },
+        "action": { "type": "keyword" },
+        "resource": { "type": "keyword" },
+        "outcome": { "type": "keyword" },
+        "method": { "type": "keyword" },
+        "url": { "type": "keyword" },
+        "httpStatus": { "type": "integer" },
+        "duration": { "type": "long" },
+        "correlationId": { "type": "keyword" },
+        "traceId": { "type": "keyword" },
+        "spanId": { "type": "keyword" },
+        "parentSpanId": { "type": "keyword" },
+        "clientIp": { "type": "ip" },
+        "principalName": { "type": "keyword" },
+        "errorType": { "type": "keyword" },
+        "tags": { "type": "flattened" },
+        "requestBody": { "type": "text", "index": false },
+        "responseBody": { "type": "text", "index": false },
+        "requestHeaders": { "type": "text", "index": false },
+        "responseHeaders": { "type": "text", "index": false }
+      }
+    }
+  }
+}
