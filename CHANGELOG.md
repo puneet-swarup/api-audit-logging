@@ -1,3 +1,11 @@
+### [Unreleased]
+
+- Fixed the security module tagging an OAuth2/OIDC login as `authMechanism=token`, which contradicted the
+  README: OIDC logins are interactive and are now tagged `oauth2`
+- Added tests for the cases that were only claimed: a JWT authentication skipped by default and recorded
+  when enabled, a JWT failure skipped, and two `FilteredClassLoader` tests that fail if the servlet or
+  spring-security-web guard is removed from the security auto-configuration
+
 ### [5.0.0] - 2026-12-06
 
 **The record becomes evidence.** Records are linked into a SHA-256 hash chain, so altering or deleting one

@@ -326,7 +326,12 @@ public class SecurityAuditEventListener {
     if (name.contains("UsernamePassword")) {
       return "form";
     }
-    if (name.contains("BearerToken") || name.contains("Jwt") || name.contains("OAuth2")) {
+    // OAuth2/OIDC is an interactive login and is recorded; it must not be labelled as token auth,
+    // which the README describes as the bearer/JWT case that is skipped by default.
+    if (name.contains("OAuth2")) {
+      return "oauth2";
+    }
+    if (name.contains("BearerToken") || name.contains("Jwt")) {
       return "token";
     }
     if (name.contains("RememberMe")) {
