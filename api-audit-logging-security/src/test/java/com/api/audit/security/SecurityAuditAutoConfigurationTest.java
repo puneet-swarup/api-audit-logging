@@ -62,6 +62,27 @@ class SecurityAuditAutoConfigurationTest {
   }
 
   @Test
+  @DisplayName("GIVEN the servlet API is absent WHEN the context starts THEN the module backs off")
+  void backsOffWithoutTheServletApi() {
+    runner
+        .withClassLoader(
+            new org.springframework.boot.test.context.FilteredClassLoader(
+                jakarta.servlet.http.HttpServletRequest.class))
+        .run(context -> assertThat(context).doesNotHaveBean(SecurityAuditEventListener.class));
+  }
+
+  @Test
+  @DisplayName("GIVEN spring-security-web is absent WHEN the context starts THEN the module backs off")
+  void backsOffWithoutSpringSecurityWeb() {
+    runner
+        .withClassLoader(
+            new org.springframework.boot.test.context.FilteredClassLoader(
+                org.springframework.security.web.authentication.session
+                    .SessionFixationProtectionEvent.class))
+        .run(context -> assertThat(context).doesNotHaveBean(SecurityAuditEventListener.class));
+  }
+
+  @Test
   @DisplayName("GIVEN a custom service name WHEN the listener is created THEN it is used")
   void serviceNameIsResolved() {
     runner

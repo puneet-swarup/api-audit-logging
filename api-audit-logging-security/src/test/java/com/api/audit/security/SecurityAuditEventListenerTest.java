@@ -42,6 +42,13 @@ class SecurityAuditEventListenerTest {
     }
   }
 
+  /** Stands in for a JWT authentication; detection is by class name. */
+  private static final class JwtAuthentication extends TestingAuthenticationToken {
+    private JwtAuthentication() {
+      super("jwt-principal", "n/a", "ROLE_USER");
+    }
+  }
+
   /** Stands in for a real bearer-token authentication; detection is by class name. */
   private static final class BearerTokenAuthentication extends TestingAuthenticationToken {
     private BearerTokenAuthentication() {
@@ -151,6 +158,39 @@ class SecurityAuditEventListenerTest {
     assertThat(published).hasSize(1);
     assertThat(record().getType()).isEqualTo("auth.login.success");
     assertThat(record().getPrincipalName()).isEqualTo("oidc-user");
+    // An OIDC login is interactive, so it is not labelled as token auth.
+    assertThat(record().getTags()).containsEntry("authMechanism", "oauth2");
+  }
+
+  @Test
+  @DisplayName("GIVEN a JWT authentication WHEN audited THEN it is skipped by default")
+  void jwtAuthenticationIsSkippedByDefault() {
+    listener.onInteractiveAuthenticationSuccess(
+        new InteractiveAuthenticationSuccessEvent(new JwtAuthentication(), getClass()));
+
+    assertThat(published).isEmpty();
+  }
+
+  @Test
+  @DisplayName("GIVEN token capture enabled WHEN a JWT login fires THEN it is tagged as token auth")
+  void jwtAuthenticationCanBeEnabled() {
+    properties.setCaptureTokenAuthentication(true);
+
+    listener.onInteractiveAuthenticationSuccess(
+        new InteractiveAuthenticationSuccessEvent(new JwtAuthentication(), getClass()));
+
+    assertThat(published).hasSize(1);
+    assertThat(record().getTags()).containsEntry("authMechanism", "token");
+  }
+
+  @Test
+  @DisplayName("GIVEN a JWT failure WHEN token capture is off THEN it is not recorded")
+  void jwtFailureIsSkippedByDefault() {
+    listener.onAuthenticationFailure(
+        new AuthenticationFailureBadCredentialsEvent(
+            new JwtAuthentication(), new BadCredentialsException("invalid token")));
+
+    assertThat(published).isEmpty();
   }
 
   @Test
