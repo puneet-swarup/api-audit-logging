@@ -1,3 +1,11 @@
+### [Unreleased]
+
+- Added value-based masking: PAN, Aadhaar, card, IFSC and UPI identifiers are now redacted wherever they
+  appear in a string value, not only under a sensitive key, so an identifier in a free-text field or a
+  form body no longer lands in the audit store for the whole retention period. Aadhaar and card numbers
+  are confirmed by their Verhoeff and Luhn checksums, so unrelated numbers are left readable. On by
+  default; configure with `audit.logging.masking.value-kinds`
+
 ### [4.3.0] - 2026-12-06
 
 **Records now describe the action, not just the request.** Every record carries who did it, to what and

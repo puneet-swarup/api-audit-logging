@@ -443,6 +443,42 @@ so path-based rules work identically.
 The correlation ID is carried in the reactor `Context` and echoed on the response `X-Correlation-ID`
 header. As with the servlet filter, metadata is captured; reactive bodies are not consumed.
 
+## Value-Based Masking
+
+Field-name masking redacts a value when its *key* looks sensitive. That leaves the case that matters most
+for an audit log: a PAN, an Aadhaar number or a card number sitting in a free-text field — a note, an
+error message, a callback URL, a form body — where the key is innocent and the value would be stored for
+the whole retention period, in the one log built to be read widely and shipped to a SIEM.
+
+Value masking scans string **values** and replaces the identifiers it finds, keeping a marker that says
+what was found:
+
+| Kind | Shape | Confirmed by |
+|---|---|---|
+| `PAN` | five letters, four digits, one letter | pattern |
+| `AADHAAR` | twelve digits | **Verhoeff checksum** |
+| `CARD` | thirteen to nineteen digits | **Luhn checksum** |
+| `IFSC` | four letters, `0`, six alphanumerics | pattern |
+| `UPI` | `local@handle`, including email addresses | pattern |
+
+The checksums are the point: an order id or timestamp that happens to be twelve digits is left alone, so
+masking can be on by default without making records unreadable.
+
+```yaml
+audit:
+  logging:
+    masking:
+      value-kinds: [PAN, AADHAAR, CARD, IFSC, UPI]   # default: all five
+```
+
+```text
+before:  {"note": "customer ABCDE1234F paid by card 4111111111111111"}
+after:   {"note": "customer [MASKED:PAN] paid by card [MASKED:CARD]"}
+```
+
+Non-JSON bodies (form posts, plain text) are value-masked too, since they are never parsed as JSON and
+would otherwise pass through untouched.
+
 ## Normalized Fields and CloudEvents
 
 Every record carries four fields that a SIEM or an auditor asks first, so a query does not have to know

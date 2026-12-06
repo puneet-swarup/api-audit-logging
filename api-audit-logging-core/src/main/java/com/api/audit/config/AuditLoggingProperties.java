@@ -441,6 +441,28 @@ public class AuditLoggingProperties {
      * }</pre>
      */
     private List<String> additionalFields = new ArrayList<>();
+
+    /**
+     * Identifier families masked wherever they appear in a string value, not only under a sensitive
+     * key: {@code PAN}, {@code AADHAAR}, {@code CARD}, {@code IFSC}, {@code UPI}.
+     *
+     * <p>On by default, because a PAN or Aadhaar number in a free-text field would otherwise be stored
+     * for the whole retention period in the one log built to be read widely. Aadhaar and card numbers
+     * are confirmed by their checksums, so an order id that happens to be twelve digits is left alone.
+     *
+     * <p>Each replacement records what was found ({@code [MASKED:PAN]}), never the value.
+     *
+     * <p>Example:
+     *
+     * <pre>{@code
+     * audit:
+     *   logging:
+     *     masking:
+     *       value-kinds: [PAN, AADHAAR, CARD]
+     * }</pre>
+     */
+    private List<String> valueKinds =
+        new ArrayList<>(List.of("PAN", "AADHAAR", "CARD", "IFSC", "UPI"));
   }
 
   /**
