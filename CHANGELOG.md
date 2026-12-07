@@ -1,3 +1,10 @@
+### [Unreleased]
+
+- Added `GET /internal/audit-logs/pii-report`, which scans recent records and reports the personal identifiers
+  actually being stored and in which fields, using the same patterns and checksums as the masker. It answers
+  the question a data-protection review asks, and surfaces fields nobody thought to mask. The scan is capped
+  and reports whether it was truncated
+
 ### [5.2.0] - 2026-12-07
 
 **The integrity claim becomes provable by someone else.** A verifier command checks an export, and signed

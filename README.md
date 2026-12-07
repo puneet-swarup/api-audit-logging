@@ -615,6 +615,36 @@ It maps `actor`, `action`, `resource`, `outcome`, `traceId` and friends as keywo
 aggregate without guessing at dynamic mappings, and keeps request and response bodies out of the index
 (`"index": false`) since they are for reading, not searching.
 
+## PII Discovery
+
+Masking protects a record, but it cannot tell you that a field nobody considered is carrying PAN numbers.
+`GET /internal/audit-logs/pii-report` scans recent records and reports what identifiers are actually stored,
+and in which fields.
+
+```bash
+curl -H "X-Audit-Api-Key: $AUDIT_API_KEY" \
+  "localhost:8080/internal/audit-logs/pii-report?limit=500"
+```
+
+```json
+{
+  "recordsScanned": 500,
+  "counts": { "PAN": 12, "UPI": 340 },
+  "fields": {
+    "requestBody": { "PAN": 12 },
+    "tags.customer": { "UPI": 340 }
+  },
+  "truncated": true
+}
+```
+
+It uses the same patterns and the same Verhoeff/Luhn validation as the masker, so a report never claims an
+identifier the masker would have left alone. `truncated` says the scan stopped at the limit with more records
+available; the scan is capped at 5,000 records so the endpoint cannot be used to read the whole table.
+
+Run it after a deployment, and after changing masking configuration. A non-zero count is either a field to add
+to `masking.additional-fields`, or a payload the application should stop logging.
+
 ## Value-Based Masking
 
 Field-name masking redacts a value when its *key* looks sensitive. That leaves the case that matters most
