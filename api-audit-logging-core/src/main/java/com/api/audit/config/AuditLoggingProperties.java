@@ -371,6 +371,38 @@ public class AuditLoggingProperties {
      */
     private boolean auditAccess = true;
 
+    /**
+     * Named keys, so a read of the trail can be attributed to a person or system rather than to "the API
+     * key", and so one client can be rotated without breaking the others.
+     *
+     * <p>When this list is empty the single {@link #apiKey} is used and the caller is recorded as {@code
+     * api-key}. When it is populated, {@code apiKey} is ignored.
+     *
+     * <pre>{@code
+     * audit:
+     *   logging:
+     *     internal:
+     *       keys:
+     *         - id: puneet-laptop
+     *           key: ${AUDIT_KEY_PUNEET}
+     *         - id: soc-dashboard
+     *           key: ${AUDIT_KEY_SOC}
+     * }</pre>
+     */
+    private List<NamedKey> keys = new ArrayList<>();
+
+    /** One named API key. */
+    @Getter
+    @Setter
+    public static class NamedKey {
+
+      /** The name recorded in the audit trail for reads made with this key. */
+      private String id;
+
+      /** The secret. */
+      private String key;
+    }
+
     /** Rate limiting for the internal endpoint. */
     @jakarta.validation.Valid
     @org.springframework.boot.context.properties.NestedConfigurationProperty

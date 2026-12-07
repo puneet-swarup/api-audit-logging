@@ -121,6 +121,17 @@ public class ApiLogController {
     return ResponseEntity.ok(page);
   }
 
+  /** The name of the key that authorised the read, so the record says who read the trail. */
+  private String resolveCaller(jakarta.servlet.http.HttpServletRequest request) {
+    if (request == null) {
+      return null;
+    }
+    Object caller =
+        request.getAttribute(
+            com.api.audit.filter.AuditLogSecurityFilter.CALLER_IDENTITY_ATTRIBUTE);
+    return caller instanceof String identity ? identity : null;
+  }
+
   /** The address the security filter resolved, so the access record names the caller it saw. */
   private String resolveClientAddress(jakarta.servlet.http.HttpServletRequest request) {
     if (request == null) {
@@ -219,6 +230,7 @@ public class ApiLogController {
                   .url(INTERNAL_ENDPOINT_PATH)
                   .queryString(request == null ? null : request.getQueryString())
                   .clientIp(resolveClientAddress(request))
+                  .principalName(resolveCaller(request))
                   .correlationId(org.slf4j.MDC.get(com.api.audit.context.CorrelationContext.CORRELATION_ID_HEADER))
                   .httpStatus(200)
                   .tags(tags)

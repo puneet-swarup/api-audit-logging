@@ -38,6 +38,9 @@ public class AuditLogSecurityFilter extends OncePerRequestFilter {
   /** Request attribute carrying the resolved client address for the access record. */
   public static final String CLIENT_ADDRESS_ATTRIBUTE = "AUDIT_LOG_INTERNAL_CLIENT_ADDRESS";
 
+  /** Request attribute carrying the name of the key that authorised the request. */
+  public static final String CALLER_IDENTITY_ATTRIBUTE = "AUDIT_LOG_INTERNAL_CALLER";
+
   private final AuditLoggingProperties properties;
 
   /** Rate limiter for authenticated callers; {@code null} when rate limiting is disabled. */
@@ -77,10 +80,13 @@ public class AuditLogSecurityFilter extends OncePerRequestFilter {
       return;
     }
 
+    java.util.List<AuditLoggingProperties.Internal.NamedKey> namedKeys =
+        properties.getInternal().getKeys();
+    boolean hasNamedKeys = namedKeys != null && !namedKeys.isEmpty();
     String configuredKey = properties.getInternal().getApiKey();
 
-    // Fail-secure: if no key is configured, block the endpoint entirely
-    if (!StringUtils.hasText(configuredKey)) {
+    // Fail-secure: if no key is configured at all, block the endpoint entirely
+    if (!hasNamedKeys && !StringUtils.hasText(configuredKey)) {
       log.warn(
           "[AuditLog] Request to {} blocked — audit.logging.internal.api-key is not configured.",
           PROTECTED_PATH);
@@ -89,8 +95,14 @@ public class AuditLogSecurityFilter extends OncePerRequestFilter {
     }
 
     String providedKey = request.getHeader(API_KEY_HEADER);
+    String identity = hasNamedKeys ? matchNamedKey(namedKeys, providedKey) : null;
+    if (!hasNamedKeys && !constantTimeEquals(configuredKey, providedKey)) {
+      identity = null;
+    } else if (!hasNamedKeys) {
+      identity = "api-key";
+    }
 
-    if (!constantTimeEquals(configuredKey, providedKey)) {
+    if (identity == null) {
       log.warn(
           "[AuditLog] Unauthorised request to {} — invalid or missing {} header.",
           PROTECTED_PATH,
@@ -98,6 +110,7 @@ public class AuditLogSecurityFilter extends OncePerRequestFilter {
       sendError(response, HttpStatus.UNAUTHORIZED, "Invalid or missing API key");
       return;
     }
+    request.setAttribute(CALLER_IDENTITY_ATTRIBUTE, identity);
 
     // Rate limiting applies only to authenticated callers: an unauthorised flood is answered with a
     // 401 and never reaches this branch, so it cannot consume another caller's budget. The identity
@@ -118,6 +131,32 @@ public class AuditLogSecurityFilter extends OncePerRequestFilter {
     request.setAttribute(CLIENT_ADDRESS_ATTRIBUTE, caller);
 
     chain.doFilter(request, response);
+  }
+
+  /**
+   * Matches a presented key against the named keys.
+   *
+   * <p>Every configured key is compared in constant time, and the loop does not stop at the first match, so
+   * timing does not reveal which key was presented or how many exist.
+   *
+   * @param namedKeys the configured keys
+   * @param providedKey the presented key
+   * @return the key's name, or {@code null} when no key matched
+   */
+  private String matchNamedKey(
+      java.util.List<AuditLoggingProperties.Internal.NamedKey> namedKeys, String providedKey) {
+    String matched = null;
+    if (providedKey == null) {
+      return null;
+    }
+    for (AuditLoggingProperties.Internal.NamedKey named : namedKeys) {
+      if (named != null
+          && StringUtils.hasText(named.getKey())
+          && constantTimeEquals(named.getKey(), providedKey)) {
+        matched = StringUtils.hasText(named.getId()) ? named.getId() : "unnamed";
+      }
+    }
+    return matched;
   }
 
   /**

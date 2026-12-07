@@ -260,4 +260,67 @@ class AuditLogSecurityFilterTest {
     assertThat(req.getAttribute(AuditLogSecurityFilter.CLIENT_ADDRESS_ATTRIBUTE))
         .isEqualTo("203.0.113.7");
   }
+
+  private AuditLoggingProperties.Internal.NamedKey namedKey(String id, String key) {
+    AuditLoggingProperties.Internal.NamedKey named =
+        new AuditLoggingProperties.Internal.NamedKey();
+    named.setId(id);
+    named.setKey(key);
+    return named;
+  }
+
+  @Test
+  @DisplayName("GIVEN named keys WHEN one is presented THEN its name is recorded as the caller")
+  void namedKeyIdentifiesTheCaller() throws Exception {
+    properties.getInternal().setKeys(java.util.List.of(namedKey("soc-dashboard", "k1"),
+        namedKey("puneet-laptop", "k2")));
+    MockHttpServletRequest req = new MockHttpServletRequest("GET", "/internal/audit-logs");
+    req.addHeader(AuditLogSecurityFilter.API_KEY_HEADER, "k2");
+    MockHttpServletResponse res = new MockHttpServletResponse();
+
+    filter.doFilterInternal(req, res, chain);
+
+    assertThat(res.getStatus()).isEqualTo(200);
+    assertThat(req.getAttribute(AuditLogSecurityFilter.CALLER_IDENTITY_ATTRIBUTE))
+        .isEqualTo("puneet-laptop");
+  }
+
+  @Test
+  @DisplayName("GIVEN named keys WHEN an unknown key is presented THEN it is rejected")
+  void unknownNamedKeyIsRejected() throws Exception {
+    properties.getInternal().setKeys(java.util.List.of(namedKey("soc", "k1")));
+    MockHttpServletRequest req = new MockHttpServletRequest("GET", "/internal/audit-logs");
+    req.addHeader(AuditLogSecurityFilter.API_KEY_HEADER, "wrong");
+    MockHttpServletResponse res = new MockHttpServletResponse();
+
+    filter.doFilterInternal(req, res, chain);
+
+    assertThat(res.getStatus()).isEqualTo(401);
+  }
+
+  @Test
+  @DisplayName("GIVEN named keys WHEN none is presented THEN it is rejected")
+  void missingNamedKeyIsRejected() throws Exception {
+    properties.getInternal().setKeys(java.util.List.of(namedKey("soc", "k1")));
+    MockHttpServletRequest req = new MockHttpServletRequest("GET", "/internal/audit-logs");
+    MockHttpServletResponse res = new MockHttpServletResponse();
+
+    filter.doFilterInternal(req, res, chain);
+
+    assertThat(res.getStatus()).isEqualTo(401);
+  }
+
+  @Test
+  @DisplayName("GIVEN the single key WHEN presented THEN the caller is recorded as api-key")
+  void singleKeyStillWorks() throws Exception {
+    properties.getInternal().setApiKey("secret-key");
+    MockHttpServletRequest req = new MockHttpServletRequest("GET", "/internal/audit-logs");
+    req.addHeader(AuditLogSecurityFilter.API_KEY_HEADER, "secret-key");
+    MockHttpServletResponse res = new MockHttpServletResponse();
+
+    filter.doFilterInternal(req, res, chain);
+
+    assertThat(req.getAttribute(AuditLogSecurityFilter.CALLER_IDENTITY_ATTRIBUTE))
+        .isEqualTo("api-key");
+  }
 }
