@@ -474,6 +474,35 @@ The AWS SDK is `compileOnly`: a host that never enables this sink does not carry
 object count sane while still letting a partition-aware query engine prune. A failed write is reported to the
 pipeline rather than retried forever — an S3 outage must not become an unbounded buffer in the host.
 
+## Verifying an Export
+
+`api-audit-logging-verify` is a runnable command that checks an exported NDJSON trail — for an auditor, or
+for anyone who has been handed the export and does not write Java.
+
+```bash
+./gradlew :api-audit-logging-verify:installDist
+build/install/api-audit-logging-verify/bin/api-audit-logging-verify export.ndjson
+```
+
+```text
+OK: 3 records verified
+head: 9f2c...e41a
+source: /tmp/export.ndjson
+```
+
+Exit codes are meant for a script: **0** verified, **1** the chain is broken, **2** the input could not be
+read or parsed. Silence is never success.
+
+A broken trail names the record, so an investigation starts at the right place:
+
+```text
+BROKEN: record 1 has been altered since it was written
+checked 4 records from /tmp/export.ndjson
+```
+
+Records written before the hash chain existed carry no hash; they are counted and reported separately rather
+than reported as tampering.
+
 ## Tamper Evidence
 
 An audit log that can be edited after the fact is not evidence. With `audit.logging.hash-chain` on (the

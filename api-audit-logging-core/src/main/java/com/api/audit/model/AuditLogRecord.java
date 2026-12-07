@@ -35,6 +35,8 @@ import lombok.Value;
  */
 @Value
 @Builder(toBuilder = true)
+@lombok.NoArgsConstructor(force = true)
+@lombok.AllArgsConstructor
 public class AuditLogRecord {
 
   /** The name of the service that captured this record. From {@code spring.application.name}. */
