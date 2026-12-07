@@ -736,6 +736,35 @@ JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012)
 The schema is pinned to the code by a test that fails if a record field is missing from the schema or a
 schema property is never written.
 
+## Named API Keys
+
+One shared key means no per-operator identity — a read of the trail could only be attributed to a client
+address. Named keys fix that, and let one client be rotated without breaking the others.
+
+```yaml
+audit:
+  logging:
+    internal:
+      keys:
+        - id: puneet-laptop
+          key: ${AUDIT_KEY_PUNEET}
+        - id: soc-dashboard
+          key: ${AUDIT_KEY_SOC}
+```
+
+The `id` is recorded as the `principalName` on every `AUDIT_ACCESS` record, so the trail says *who* read it:
+
+```json
+{ "type": "AUDIT_ACCESS", "principalName": "soc-dashboard", "clientIp": "203.0.113.7" }
+```
+
+Every configured key is compared in constant time and the loop does not stop at the first match, so timing
+reveals neither which key was presented nor how many exist. When `keys` is empty the single `api-key` still
+works and the caller is recorded as `api-key`, so existing deployments are unaffected.
+
+Rotating a key is adding the new one, waiting for clients to move, then removing the old one — no coordinated
+cutover.
+
 ## Hardening the Internal Endpoint
 
 `/internal/audit-logs` reads the same store the application writes to, so it is treated as an

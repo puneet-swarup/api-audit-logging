@@ -1,5 +1,12 @@
 ### [Unreleased]
 
+- Added named API keys for the internal endpoint: each key carries an `id` that is recorded as the
+  `principalName` of every `AUDIT_ACCESS` record, so a read of the trail can be attributed to a person or
+  system rather than to "the API key". Rotation is add-then-remove, without breaking every client at once.
+  The single `api-key` still works and is recorded as `api-key`
+
+### [Unreleased]
+
 - Added `GET /internal/audit-logs/pii-report`, which scans recent records and reports the personal identifiers
   actually being stored and in which fields, using the same patterns and checksums as the masker. It answers
   the question a data-protection review asks, and surfaces fields nobody thought to mask. The scan is capped
