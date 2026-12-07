@@ -1,0 +1,24 @@
+plugins {
+    id 'application'
+}
+
+dependencies {
+    implementation project(':api-audit-logging-core')
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+}
+
+application {
+    mainClass = 'com.api.audit.verify.AuditLogVerifier'
+}
+
+// A runnable distribution: `./gradlew :api-audit-logging-verify:installDist` produces
+// build/install/api-audit-logging-verify/bin/api-audit-logging-verify, which an auditor can run
+// without a Java build.
+jar {
+    enabled = true
+    archiveClassifier.set('')
+    manifest {
+        attributes 'Main-Class': 'com.api.audit.verify.AuditLogVerifier'
+    }
+}
