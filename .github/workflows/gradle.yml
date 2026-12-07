@@ -28,13 +28,17 @@ jobs:
       run: |
         version=$(grep -E '^version=' gradle.properties | cut -d= -f2)
         top=$(grep -m1 -E '^### \[' CHANGELOG.md)
-        if ! printf '%s' "$top" | grep -qF "[$version]"; then
+        # A feature branch keeps its notes under [Unreleased]; a release promotes that section to the
+        # version. Anything else means the heading was renamed or the promotion was forgotten.
+        if printf '%s' "$top" | grep -qF "[Unreleased]"; then
+          echo "changelog is collecting notes under [Unreleased]"
+        elif printf '%s' "$top" | grep -qF "[$version]"; then
+          echo "changelog and version agree: $version"
+        else
           echo "CHANGELOG.md starts with '$top' but gradle.properties is $version"
-          echo "A release must promote the [Unreleased] section; an entry appended to a heading that no"
-          echo "longer exists is silently dropped."
+          echo "Either promote the [Unreleased] section to [$version] for a release, or restore it."
           exit 1
         fi
-        echo "changelog and version agree: $version"
 
     - name: Report coverage per module
       if: always()
