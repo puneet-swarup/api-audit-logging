@@ -1,5 +1,7 @@
 package com.api.audit.verify;
 
+import com.api.audit.checkpoint.AuditCheckpoint;
+import com.api.audit.checkpoint.AuditCheckpointSigner;
 import com.api.audit.model.AuditChain;
 import com.api.audit.model.AuditLogRecord;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -57,11 +59,37 @@ public final class AuditLogVerifier {
    * @return the exit code
    */
   static int run(String[] args, PrintStream out, PrintStream err) {
-    if (args == null || args.length != 1) {
-      err.println("usage: api-audit-logging-verify <export.ndjson>");
+    if (args == null || args.length == 0 || args.length > 5) {
+      err.println(
+          "usage: api-audit-logging-verify <export.ndjson>"
+              + " [--checkpoint <checkpoint.json>] [--public-key <base64>]");
       return BAD_INPUT;
     }
     Path path = Path.of(args[0]);
+    Path checkpointPath = null;
+    String publicKey = null;
+    for (int i = 1; i < args.length; i++) {
+      switch (args[i]) {
+        case "--checkpoint" -> {
+          if (++i >= args.length) {
+            err.println("--checkpoint needs a file");
+            return BAD_INPUT;
+          }
+          checkpointPath = Path.of(args[i]);
+        }
+        case "--public-key" -> {
+          if (++i >= args.length) {
+            err.println("--public-key needs a value");
+            return BAD_INPUT;
+          }
+          publicKey = args[i];
+        }
+        default -> {
+          err.println("unknown option: " + args[i]);
+          return BAD_INPUT;
+        }
+      }
+    }
     if (!Files.isReadable(path)) {
       err.println("cannot read " + path);
       return BAD_INPUT;
@@ -111,11 +139,66 @@ public final class AuditLogVerifier {
       return BROKEN;
     }
 
+    String head = chained.isEmpty() ? null : chained.get(chained.size() - 1).getRecordHash();
     out.println("OK: " + chained.size() + " records verified");
-    if (!chained.isEmpty()) {
-      out.println("head: " + chained.get(chained.size() - 1).getRecordHash());
+    if (head != null) {
+      out.println("head: " + head);
     }
     out.println("source: " + path.toAbsolutePath());
+
+    if (checkpointPath != null) {
+      return checkAgainstCheckpoint(checkpointPath, publicKey, chained.size(), head, out, err);
+    }
+    return OK;
+  }
+
+  /**
+   * Checks the trail against a signed checkpoint: the count and head must match, and the signature must be
+   * valid. This is what catches truncation, which a chain alone cannot.
+   */
+  private static int checkAgainstCheckpoint(
+      Path checkpointPath,
+      String publicKey,
+      int recordCount,
+      String head,
+      PrintStream out,
+      PrintStream err) {
+    AuditCheckpoint checkpoint;
+    try {
+      checkpoint = MAPPER.readValue(Files.readString(checkpointPath), AuditCheckpoint.class);
+    } catch (IOException ex) {
+      err.println("cannot read checkpoint " + checkpointPath + ": " + ex.getMessage());
+      return BAD_INPUT;
+    }
+
+    if (checkpoint.sequence() != recordCount) {
+      out.println(
+          "TRUNCATED: the checkpoint records "
+              + checkpoint.sequence()
+              + " records, the export holds "
+              + recordCount);
+      return BROKEN;
+    }
+    if (head != null && !head.equals(checkpoint.headHash())) {
+      out.println(
+          "TRUNCATED: the export head "
+              + head
+              + " does not match the checkpoint head "
+              + checkpoint.headHash());
+      return BROKEN;
+    }
+    if (publicKey == null) {
+      out.println("checkpoint: content matches (no public key supplied, signature not checked)");
+      return OK;
+    }
+    var signatureProblem =
+        AuditCheckpointSigner.fromPublicKey(publicKey, java.time.Clock.systemUTC())
+            .verify(checkpoint);
+    if (signatureProblem.isPresent()) {
+      out.println("BROKEN: checkpoint " + signatureProblem.get());
+      return BROKEN;
+    }
+    out.println("checkpoint: signature verified, trail matches checkpoint " + checkpoint.sequence());
     return OK;
   }
 }
