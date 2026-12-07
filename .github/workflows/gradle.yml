@@ -24,6 +24,18 @@ jobs:
 
   # Coverage is part of `check`, so a drop below the floor fails the build above.
   # The report is uploaded so a reviewer can see the number without running it locally.
+    - name: Check the changelog matches the version
+      run: |
+        version=$(grep -E '^version=' gradle.properties | cut -d= -f2)
+        top=$(grep -m1 -E '^### \[' CHANGELOG.md)
+        if ! printf '%s' "$top" | grep -qF "[$version]"; then
+          echo "CHANGELOG.md starts with '$top' but gradle.properties is $version"
+          echo "A release must promote the [Unreleased] section; an entry appended to a heading that no"
+          echo "longer exists is silently dropped."
+          exit 1
+        fi
+        echo "changelog and version agree: $version"
+
     - name: Report coverage per module
       if: always()
       continue-on-error: true

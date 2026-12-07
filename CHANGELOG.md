@@ -1,3 +1,19 @@
+### [5.2.0] - 2026-12-07
+
+**The integrity claim becomes provable by someone else.** A verifier command checks an export, and signed
+checkpoints make truncation detectable — closing the caveat every release note has carried since 5.0.0.
+
+- Added `api-audit-logging-verify`, a runnable command that verifies an exported NDJSON trail and reports
+  where the chain broke, with exit codes meant for a script (0 verified, 1 broken, 2 unreadable). It exists
+  because proving the chain needs code today, and the person who has to rely on the audit trail does not
+  write Java
+- Added signed checkpoints: an Ed25519 signature over the record count and chain head, verified with only the
+  public key. The hash chain cannot detect truncation of the newest records; a checkpoint makes it detectable
+- The verifier accepts `--checkpoint` and `--public-key`, reports `TRUNCATED` when the export contradicts the
+  checkpoint, and verifies the signature when a key is supplied (content-only otherwise, and says so)
+- Fixed `AuditLogRecord` having no default constructor, so it could not be deserialized from the JSON the
+  library writes. Anyone reading records back — a verifier, a consumer, an import job — hit this
+
 ### [5.1.0] - 2026-12-07
 
 **The library can now archive, and the security module tells the truth about OIDC.**
