@@ -474,6 +474,49 @@ The AWS SDK is `compileOnly`: a host that never enables this sink does not carry
 object count sane while still letting a partition-aware query engine prune. A failed write is reported to the
 pipeline rather than retried forever — an S3 outage must not become an unbounded buffer in the host.
 
+## Signed Checkpoints
+
+The hash chain proves no record was altered or removed from the **middle** of the trail. It cannot prove the
+newest records were never deleted — a truncation leaves a shorter chain that verifies perfectly.
+
+A checkpoint fixes that: it records "at this moment the head was H and the trail held N records", signed with
+an Ed25519 key the audit table does not contain. Deleting records afterwards contradicts the checkpoint, and
+anyone holding the checkpoint can see it.
+
+```java
+// Once, per deployment:
+var pair = AuditCheckpointSigner.generateKeyPair();   // keep the private key in a secret store
+
+// Whenever you take a checkpoint (nightly, or after every N records):
+var signer = AuditCheckpointSigner.fromPrivateKey(privateKey, publicKey, "k1", Clock.systemUTC());
+AuditCheckpoint checkpoint = signer.sign(recordCount, headHash);
+```
+
+The checkpoint is small — a count, a head hash, a time, a key id, an algorithm and a signature — because
+everything else can be recomputed from the records.
+
+**Verifying** needs only the public key, so it can run where signing is impossible:
+
+```bash
+api-audit-logging-verify export.ndjson \
+  --checkpoint checkpoint.json --public-key "$AUDIT_PUBLIC_KEY"
+```
+
+```text
+OK: 1204 records verified
+head: 9f2c…e41a
+checkpoint: signature verified, trail matches checkpoint 1204
+```
+
+Deleting the newest records then reads:
+
+```text
+TRUNCATED: the checkpoint records 1204 records, the export holds 900
+```
+
+The signed payload is built in one place (`AuditCheckpoint.canonicalPayload`), so signing and verification
+cannot disagree about what the signature covers.
+
 ## Verifying an Export
 
 `api-audit-logging-verify` is a runnable command that checks an exported NDJSON trail — for an auditor, or

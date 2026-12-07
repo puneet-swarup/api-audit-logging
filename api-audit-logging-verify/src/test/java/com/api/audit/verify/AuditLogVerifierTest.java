@@ -168,4 +168,107 @@ class AuditLogVerifierTest {
     assertThat(code).isZero();
     assertThat(out.toString()).contains("1 of 3 records carry no hash");
   }
+
+  private Path writeCheckpoint(
+      com.api.audit.checkpoint.AuditCheckpoint checkpoint) throws Exception {
+    Path file = tempDir.resolve("checkpoint.json");
+    Files.writeString(file, MAPPER.writeValueAsString(checkpoint), StandardCharsets.UTF_8);
+    return file;
+  }
+
+  @Test
+  @DisplayName("GIVEN a matching signed checkpoint WHEN verified THEN both are reported as valid")
+  void verifiesAgainstASignedCheckpoint() throws Exception {
+    List<AuditLogRecord> records = chain(3);
+    Path export = write(records);
+    var pair = com.api.audit.checkpoint.AuditCheckpointSigner.generateKeyPair();
+    var signer =
+        com.api.audit.checkpoint.AuditCheckpointSigner.fromPrivateKey(
+            pair.privateKey(), pair.publicKey(), "k1", java.time.Clock.systemUTC());
+    Path checkpoint = writeCheckpoint(signer.sign(3, records.get(2).getRecordHash()));
+
+    int code =
+        AuditLogVerifier.run(
+            new String[] {
+              export.toString(), "--checkpoint", checkpoint.toString(), "--public-key",
+              pair.publicKey()
+            },
+            new PrintStream(out),
+            new PrintStream(err));
+
+    assertThat(code).isZero();
+    assertThat(out.toString()).contains("signature verified");
+  }
+
+  @Test
+  @DisplayName("GIVEN a truncated trail WHEN checked against a checkpoint THEN it is reported")
+  void detectsTruncation() throws Exception {
+    List<AuditLogRecord> records = chain(4);
+    var pair = com.api.audit.checkpoint.AuditCheckpointSigner.generateKeyPair();
+    var signer =
+        com.api.audit.checkpoint.AuditCheckpointSigner.fromPrivateKey(
+            pair.privateKey(), pair.publicKey(), "k1", java.time.Clock.systemUTC());
+    // The checkpoint was taken when four records existed; the export now holds three.
+    Path checkpoint = writeCheckpoint(signer.sign(4, records.get(3).getRecordHash()));
+    Path export = write(records.subList(0, 3));
+
+    int code =
+        AuditLogVerifier.run(
+            new String[] {
+              export.toString(), "--checkpoint", checkpoint.toString(), "--public-key",
+              pair.publicKey()
+            },
+            new PrintStream(out),
+            new PrintStream(err));
+
+    assertThat(code).isEqualTo(1);
+    assertThat(out.toString()).contains("TRUNCATED").contains("4").contains("3");
+  }
+
+  @Test
+  @DisplayName("GIVEN a checkpoint with a broken signature WHEN checked THEN it is reported")
+  void detectsAForgedCheckpoint() throws Exception {
+    List<AuditLogRecord> records = chain(2);
+    Path export = write(records);
+    var pair = com.api.audit.checkpoint.AuditCheckpointSigner.generateKeyPair();
+    var signer =
+        com.api.audit.checkpoint.AuditCheckpointSigner.fromPrivateKey(
+            pair.privateKey(), pair.publicKey(), "k1", java.time.Clock.systemUTC());
+    var signed = signer.sign(2, records.get(1).getRecordHash());
+    Path checkpoint =
+        writeCheckpoint(signed.withSignature(java.util.Base64.getEncoder().encodeToString(new byte[64])));
+
+    int code =
+        AuditLogVerifier.run(
+            new String[] {
+              export.toString(), "--checkpoint", checkpoint.toString(), "--public-key",
+              pair.publicKey()
+            },
+            new PrintStream(out),
+            new PrintStream(err));
+
+    assertThat(code).isEqualTo(1);
+    assertThat(out.toString()).contains("checkpoint");
+  }
+
+  @Test
+  @DisplayName("GIVEN a checkpoint without a public key WHEN checked THEN the content still matches")
+  void checkpointWithoutKeyChecksContentOnly() throws Exception {
+    List<AuditLogRecord> records = chain(2);
+    Path export = write(records);
+    var pair = com.api.audit.checkpoint.AuditCheckpointSigner.generateKeyPair();
+    var signer =
+        com.api.audit.checkpoint.AuditCheckpointSigner.fromPrivateKey(
+            pair.privateKey(), pair.publicKey(), "k1", java.time.Clock.systemUTC());
+    Path checkpoint = writeCheckpoint(signer.sign(2, records.get(1).getRecordHash()));
+
+    int code =
+        AuditLogVerifier.run(
+            new String[] {export.toString(), "--checkpoint", checkpoint.toString()},
+            new PrintStream(out),
+            new PrintStream(err));
+
+    assertThat(code).isZero();
+    assertThat(out.toString()).contains("signature not checked");
+  }
 }
