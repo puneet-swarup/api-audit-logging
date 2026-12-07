@@ -5,6 +5,7 @@ import com.api.audit.query.AuditLogPage;
 import com.api.audit.query.AuditLogQuery;
 import com.api.audit.spi.AuditLogSearchStore;
 import java.time.LocalDateTime;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
@@ -40,6 +41,9 @@ public class ApiLogController {
   public static final String INTERNAL_ENDPOINT_PATH = "/internal/audit-logs";
 
   private static final int DEFAULT_PAGE_SIZE = 20;
+
+  /** Upper bound on a PII scan, so the endpoint cannot be used to read the whole table. */
+  private static final int MAX_PII_SCAN = 5_000;
 
   private final AuditLogSearchStore searchStore;
   private final com.api.audit.config.AuditLoggingProperties properties;
@@ -126,6 +130,57 @@ public class ApiLogController {
         request.getAttribute(
             com.api.audit.filter.AuditLogSecurityFilter.CLIENT_ADDRESS_ATTRIBUTE);
     return resolved instanceof String address ? address : request.getRemoteAddr();
+  }
+
+  /**
+   * Reports the personal identifiers found in recent records, so an operator can see what the audit log is
+   * actually storing — including fields nobody thought to mask.
+   *
+   * @param limit how many recent records to scan
+   * @param request the request, for the access record
+   * @return the report
+   */
+  @GetMapping("/pii-report")
+  public ResponseEntity<PiiReport> piiReport(
+      @RequestParam(name = "limit", defaultValue = "500") int limit,
+      jakarta.servlet.http.HttpServletRequest request) {
+    int capped = Math.min(Math.max(limit, 1), MAX_PII_SCAN);
+    AuditLogPage<AuditLogRecord> page =
+        searchStore.search(
+            AuditLogQuery.builder().size(capped).page(0).sortBy("timestamp").sortAscending(false).build());
+
+    Map<String, Integer> counts = new java.util.LinkedHashMap<>();
+    Map<String, Map<String, Integer>> fields = new java.util.LinkedHashMap<>();
+    for (AuditLogRecord record : page.getContent()) {
+      scanField(fields, counts, "url", record.getUrl());
+      scanField(fields, counts, "requestBody", record.getRequestBody());
+      scanField(fields, counts, "responseBody", record.getResponseBody());
+      scanField(fields, counts, "errorMessage", record.getErrorMessage());
+      scanField(fields, counts, "userAgent", record.getUserAgent());
+      scanField(fields, counts, "principalName", record.getPrincipalName());
+      if (record.getTags() != null) {
+        record.getTags().forEach((key, value) -> scanField(fields, counts, "tags." + key, value));
+      }
+    }
+    publishAccessRecord(page, request);
+    return ResponseEntity.ok(
+        new PiiReport(page.getContent().size(), counts, fields, page.getTotalElements() > capped));
+  }
+
+  /** Scans one field and folds the counts into the report. */
+  private void scanField(
+      Map<String, Map<String, Integer>> fields, Map<String, Integer> counts, String name, String value) {
+    Map<com.api.audit.mask.SensitiveValueMasker.Kind, Integer> found =
+        com.api.audit.mask.PiiScanner.scan(value);
+    if (found.isEmpty()) {
+      return;
+    }
+    Map<String, Integer> perField = fields.computeIfAbsent(name, key -> new java.util.LinkedHashMap<>());
+    found.forEach(
+        (kind, count) -> {
+          perField.merge(kind.name(), count, Integer::sum);
+          counts.merge(kind.name(), count, Integer::sum);
+        });
   }
 
   /**
