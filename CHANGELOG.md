@@ -1,11 +1,14 @@
-### [Unreleased]
+### [5.4.0] - 2026-12-13
+
+**The pipeline is now observable.** Buffered sinks flush on a timer, and the health endpoint reports what is
+waiting to be written.
 
 - Added an Actuator health indicator, registered when Actuator is present: it reports the store handling
   records and how many are waiting to be written. A buffered count that grows without bound is the earliest
   sign a sink is failing. A failing sink does not mark the application DOWN, because the pipeline is designed
   to survive one
 
-### [Unreleased]
+### [5.4.0] - 2026-12-13
 
 - Added a scheduled flush for buffered sinks: `audit.logging.flush.interval` (30s by default) writes a partial
   batch instead of waiting for the next record or for shutdown, so the last records before an incident do not
