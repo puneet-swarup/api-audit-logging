@@ -8,6 +8,7 @@ description = 'Bill of Materials for the API Audit Logging Spring Boot starter m
 // Consumers import this platform once and then declare the modules without a version.
 dependencies {
     constraints {
+        api "io.github.puneet-swarup:api-audit-logging-model:${version}"
         api "io.github.puneet-swarup:api-audit-logging-core:${version}"
         api "io.github.puneet-swarup:api-audit-logging-autoconfigure:${version}"
         api "io.github.puneet-swarup:api-audit-logging-starter:${version}"
@@ -21,6 +22,10 @@ dependencies {
         api "io.github.puneet-swarup:api-audit-logging-storage-file:${version}"
         api "io.github.puneet-swarup:api-audit-logging-webflux:${version}"
         api "io.github.puneet-swarup:api-audit-logging-test:${version}"
+        api "io.github.puneet-swarup:api-audit-logging-security:${version}"
+        api "io.github.puneet-swarup:api-audit-logging-storage-opensearch:${version}"
+        api "io.github.puneet-swarup:api-audit-logging-storage-s3:${version}"
+        api "io.github.puneet-swarup:api-audit-logging-verify:${version}"
     }
 }
 

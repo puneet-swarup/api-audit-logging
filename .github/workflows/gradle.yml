@@ -40,6 +40,21 @@ jobs:
           exit 1
         fi
 
+    - name: Check the BOM covers every published module
+      run: |
+        # A published module missing from the BOM breaks consumers who import the platform and omit a
+        # version. Four modules were already missing before this check existed.
+        bom=$(grep -oE 'api-audit-logging-[a-z-]+' api-audit-logging-bom/build.gradle | sort -u)
+        modules=$(grep -E '^include' settings.gradle | grep -oE 'api-audit-logging-[a-z-]+' | sort -u \
+          | grep -vE '^(api-audit-logging-bom|api-audit-logging-examples)$')
+        missing=$(comm -13 <(printf '%s\n' "$bom") <(printf '%s\n' "$modules") || true)
+        if [ -n "$missing" ]; then
+          echo "these modules are published but absent from api-audit-logging-bom:"
+          printf '%s\n' "$missing"
+          exit 1
+        fi
+        echo "BOM covers every published module"
+
     - name: Check the changelog has no duplicate headings
       run: |
         duplicates=$(grep -oE '^### \[[^]]+\]' CHANGELOG.md | sort | uniq -d)
