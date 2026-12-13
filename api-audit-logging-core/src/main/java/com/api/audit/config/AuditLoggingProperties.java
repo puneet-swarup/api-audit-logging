@@ -533,6 +533,26 @@ public class AuditLoggingProperties {
     @Positive private int batchSize = 500;
   }
 
+  /**
+   * How often buffered sinks are flushed.
+   *
+   * <p>Without a timer a partially filled batch waits for the next record or for shutdown, so the last
+   * records before an incident can sit in memory for hours on a quiet service.
+   */
+  @NestedConfigurationProperty private Flush flush = new Flush();
+
+  /** Scheduled flushing for buffered sinks. */
+  @Getter
+  @Setter
+  public static class Flush {
+
+    /** Whether the timer runs. */
+    private boolean enabled = true;
+
+    /** How often to flush a buffered sink. */
+    private java.time.Duration interval = java.time.Duration.ofSeconds(30);
+  }
+
   /** Configuration for the OpenSearch sink. */
   @Getter
   @Setter
