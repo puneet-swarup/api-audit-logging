@@ -35,7 +35,7 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
  * @author Puneet Swarup
  */
 @Slf4j
-public class S3AuditLogStore implements AuditLogStore, AutoCloseable {
+public class S3AuditLogStore implements AuditLogStore, com.api.audit.spi.AuditFlushable, AutoCloseable {
 
   private static final DateTimeFormatter PREFIX_DATE = DateTimeFormatter.ofPattern("yyyy/MM/dd/HH");
 
@@ -95,6 +95,7 @@ public class S3AuditLogStore implements AuditLogStore, AutoCloseable {
    *
    * @throws IllegalStateException when S3 rejects the write
    */
+  @Override
   public synchronized void flush() {
     if (buffer.isEmpty()) {
       return;
@@ -152,8 +153,9 @@ public class S3AuditLogStore implements AuditLogStore, AutoCloseable {
     return prefix + "/" + date + "/" + java.util.UUID.randomUUID() + ".ndjson";
   }
 
-  /** Number of records waiting to be written, for tests and diagnostics. */
-  synchronized int buffered() {
+  /** Number of records waiting to be written. */
+  @Override
+  public synchronized int buffered() {
     return buffer.size();
   }
 

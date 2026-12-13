@@ -578,6 +578,26 @@ Three things worth knowing:
 or `record N does not link to its predecessor` — rather than a bare boolean, because *where* the chain broke
 is what an investigation needs.
 
+## Scheduled Flushing
+
+Buffered sinks (OpenSearch, S3) trade latency for throughput: one request per batch instead of one per record.
+The cost is that a partially filled batch waits — for the next record, or for shutdown. On a quiet service
+that can mean the last records before an incident sit in memory for hours.
+
+The library flushes them on a timer:
+
+```yaml
+audit:
+  logging:
+    flush:
+      enabled: true
+      interval: 30s
+```
+
+The timer is single-threaded and daemon, so it never holds the JVM open and never runs two flushes of the same
+sink concurrently. A failed flush is logged and retried on the next tick — a flusher that gave up after one bad
+tick would quietly stop protecting the records behind it.
+
 ## OpenSearch Sink
 
 `api-audit-logging-storage-opensearch` indexes records into OpenSearch through its bulk API, so the trail

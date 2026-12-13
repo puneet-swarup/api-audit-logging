@@ -1,3 +1,11 @@
+### [Unreleased]
+
+- Added a scheduled flush for buffered sinks: `audit.logging.flush.interval` (30s by default) writes a partial
+  batch instead of waiting for the next record or for shutdown, so the last records before an incident do not
+  sit in memory on a quiet service. A failed flush is logged and retried on the next tick
+- Added `AuditFlushable`, which the OpenSearch and S3 sinks implement, so the timer and any health check can
+  see what is buffered
+
 ### [5.3.0] - 2026-12-13
 
 **The trail can now be audited and attributed.** A report says what personal identifiers it is actually

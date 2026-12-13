@@ -306,6 +306,24 @@ public class LoggingAutoConfiguration {
     return new com.api.audit.store.ChainedAuditLogStore(store);
   }
 
+  /**
+   * Starts the timer that flushes buffered sinks, when the configured store is one of them.
+   *
+   * @param flushables every sink that buffers
+   * @return the flusher, closed with the context
+   */
+  @Bean(destroyMethod = "close")
+  @ConditionalOnProperty(
+      prefix = "audit.logging.flush",
+      name = "enabled",
+      havingValue = "true",
+      matchIfMissing = true)
+  public com.api.audit.flush.AuditSinkFlusher auditSinkFlusher(
+      java.util.List<com.api.audit.spi.AuditFlushable> flushables) {
+    return new com.api.audit.flush.AuditSinkFlusher(
+        flushables, properties.getFlush().getInterval().toMillis());
+  }
+
   /** Registers the internal audit log controller. */
   @Bean
   @ConditionalOnBean(AuditLogSearchStore.class)

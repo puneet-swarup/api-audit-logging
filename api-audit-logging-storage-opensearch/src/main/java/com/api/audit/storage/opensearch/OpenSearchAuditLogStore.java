@@ -36,7 +36,7 @@ import org.springframework.web.client.RestClientException;
  * @author Puneet Swarup
  */
 @Slf4j
-public class OpenSearchAuditLogStore implements AuditLogStore, AutoCloseable {
+public class OpenSearchAuditLogStore implements AuditLogStore, com.api.audit.spi.AuditFlushable, AutoCloseable {
 
   private static final DateTimeFormatter INDEX_DATE = DateTimeFormatter.ofPattern("yyyy.MM.dd");
 
@@ -93,6 +93,7 @@ public class OpenSearchAuditLogStore implements AuditLogStore, AutoCloseable {
    *
    * @throws IllegalStateException when the cluster rejects the batch
    */
+  @Override
   public synchronized void flush() {
     if (buffer.isEmpty()) {
       return;
@@ -150,7 +151,8 @@ public class OpenSearchAuditLogStore implements AuditLogStore, AutoCloseable {
   }
 
   /** Number of records waiting for a flush, for tests and diagnostics. */
-  synchronized int buffered() {
+  @Override
+  public synchronized int buffered() {
     return buffer.size();
   }
 
