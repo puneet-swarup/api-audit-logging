@@ -1,5 +1,11 @@
-### [Unreleased]
+### [5.5.0] - 2026-12-14
 
+**A structural release.** The framework-neutral part of the library is now its own module, and the BOM finally
+covers every published artifact.
+
+- Fixed the BOM, which was missing four published modules: `security`, `storage-opensearch`, `storage-s3` and
+  `verify`. A consumer importing the platform and omitting a version for any of them got a resolution failure.
+  A CI check now fails when a published module is absent from the BOM
 - Extracted `api-audit-logging-model`, a module with no Spring dependency: the audit record, hash chain,
   enrichment, value masking and PII scanning, CloudEvents envelope, checkpoints and the framework-neutral SPI
   and query types. Packages are unchanged, and core depends on it with `api`, so no import and no build file
