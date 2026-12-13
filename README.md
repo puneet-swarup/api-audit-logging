@@ -578,6 +578,19 @@ Three things worth knowing:
 or `record N does not link to its predecessor` — rather than a bare boolean, because *where* the chain broke
 is what an investigation needs.
 
+## Health
+
+With Actuator on the classpath the pipeline appears at `/actuator/health`:
+
+```json
+{ "status": "UP", "components": { "auditLog": { "status": "UP", "details": { "store": "JpaAuditLogStore", "buffered": 0 } } } }
+```
+
+Two things worth knowing:
+
+- **`buffered` is the number that matters.** A value that grows without bound is the earliest sign a sink is failing, and it is invisible in logs until the buffer is already large.
+- **A failing sink does not mark the application DOWN.** The pipeline is designed to survive a store failure — records are dropped with a metric and a log line. Taking the host out of service because OpenSearch is down would be a worse outcome than the audit gap itself.
+
 ## Scheduled Flushing
 
 Buffered sinks (OpenSearch, S3) trade latency for throughput: one request per batch instead of one per record.

@@ -14,6 +14,10 @@ dependencies {
     // Optional metrics bridge. Services without Micrometer use the no-op metrics implementation.
     compileOnly 'io.micrometer:micrometer-core'
     testImplementation 'io.micrometer:micrometer-core'
+
+    // Optional Actuator health indicator; the auto-configuration backs off without it.
+    compileOnly 'org.springframework.boot:spring-boot-actuator'
+    testImplementation 'org.springframework.boot:spring-boot-actuator'
 }
 
 jar { enabled = true; archiveClassifier.set('') }
