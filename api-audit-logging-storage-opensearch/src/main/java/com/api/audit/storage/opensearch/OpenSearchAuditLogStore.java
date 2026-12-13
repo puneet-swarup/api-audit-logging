@@ -151,7 +151,8 @@ public class OpenSearchAuditLogStore implements AuditLogStore, com.api.audit.spi
   }
 
   /** Number of records waiting for a flush, for tests and diagnostics. */
-  synchronized int buffered() {
+  @Override
+  public synchronized int buffered() {
     return buffer.size();
   }
 
