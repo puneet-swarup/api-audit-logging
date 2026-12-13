@@ -40,6 +40,17 @@ jobs:
           exit 1
         fi
 
+    - name: Check the changelog has no duplicate headings
+      run: |
+        duplicates=$(grep -oE '^### \[[^]]+\]' CHANGELOG.md | sort | uniq -d)
+        if [ -n "$duplicates" ]; then
+          echo "CHANGELOG.md has duplicate section headings:"
+          printf '%s\n' "$duplicates"
+          echo "Each feature PR prepends its own [Unreleased] section; consolidate before releasing."
+          exit 1
+        fi
+        echo "changelog headings are unique"
+
     - name: Report coverage per module
       if: always()
       continue-on-error: true
