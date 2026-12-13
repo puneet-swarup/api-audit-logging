@@ -1,3 +1,11 @@
+### [Unreleased]
+
+- Extracted `api-audit-logging-model`, a module with no Spring dependency: the audit record, hash chain,
+  enrichment, value masking and PII scanning, CloudEvents envelope, checkpoints and the framework-neutral SPI
+  and query types. Packages are unchanged, and core depends on it with `api`, so no import and no build file
+  changes for a consumer. This is groundwork for adapters outside Spring Boot, and it makes the record contract
+  testable without a container: 63 tests moved with the code and now run without an application context
+
 ### [5.4.0] - 2026-12-13
 
 **The pipeline is now observable.** Buffered sinks flush on a timer, and the health endpoint reports

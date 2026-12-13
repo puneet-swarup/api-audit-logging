@@ -74,7 +74,8 @@ For finer control, depend on only the modules you need:
 
 | Module | Purpose |
 |---|---|
-| `api-audit-logging-core` | Annotation, event model, SPI, masking, servlet filter, listener, internal endpoint |
+| `api-audit-logging-model` | Record model, hash chain, masking, CloudEvents, checkpoints, framework-neutral SPI — no Spring |
+| `api-audit-logging-core` | Annotation, servlet filter, listener, internal endpoint, Spring wiring — depends on the model |
 | `api-audit-logging-autoconfigure` | Common Spring Boot auto-configuration |
 | `api-audit-logging-client-feign` | Feign logger, correlation interceptor, optional error decoder |
 | `api-audit-logging-client-resttemplate` | RestTemplate and RestClient interceptors with correlation propagation |

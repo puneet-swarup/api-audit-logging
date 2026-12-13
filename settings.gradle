@@ -10,6 +10,7 @@ pluginManagement {
 rootProject.name = 'api-audit-logging-parent'
 
 // Library modules
+include 'api-audit-logging-model'
 include 'api-audit-logging-core'
 include 'api-audit-logging-storage-jpa'
 include 'api-audit-logging-storage-jdbc'
