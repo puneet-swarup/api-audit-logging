@@ -1,12 +1,12 @@
-### [Unreleased]
+### [5.4.0] - 2026-12-13
+
+**The pipeline is now observable.** Buffered sinks flush on a timer, and the health endpoint reports
+what is waiting to be written.
 
 - Added an Actuator health indicator, registered when Actuator is present: it reports the store handling
   records and how many are waiting to be written. A buffered count that grows without bound is the earliest
   sign a sink is failing. A failing sink does not mark the application DOWN, because the pipeline is designed
   to survive one
-
-### [Unreleased]
-
 - Added a scheduled flush for buffered sinks: `audit.logging.flush.interval` (30s by default) writes a partial
   batch instead of waiting for the next record or for shutdown, so the last records before an incident do not
   sit in memory on a quiet service. A failed flush is logged and retried on the next tick
@@ -47,7 +47,6 @@ checkpoints make truncation detectable — closing the caveat every release note
 
 **The library can now archive, and the security module tells the truth about OIDC.**
 
-
 - Added `api-audit-logging-storage-s3`: audit records are archived to a bucket as newline-delimited JSON, one
   object per batch under a date/hour prefix, so long-term retention does not need a search cluster sized for
   it. The AWS SDK is `compileOnly` so a host that does not enable the sink does not carry it; a custom
@@ -67,7 +66,6 @@ store of PAN and Aadhaar numbers; and a sink exists where operators actually sea
 
 A major version because the record contract changed shape (`schemaVersion` 4, two new chain fields) and the
 `AuditLogStore` bean is now the chaining decorator.
-
 
 - Added tamper evidence: records are linked into a SHA-256 hash chain (`recordHash` mixed with
   `previousHash`) by a store decorator, so altering or removing a stored record breaks every record after
@@ -93,7 +91,6 @@ A major version because the record contract changed shape (`schemaVersion` 4, tw
 **Records now describe the action, not just the request.** Every record carries who did it, to what and
 whether it worked, in one shape across all three sources — and a CloudEvents envelope plus a JSON Schema
 so a consumer can route and validate it without a bespoke mapping.
-
 
 - Added `actor`, `action`, `resource` and `outcome` to every record, derived once in the pipeline from
   the principal, method, URL and status so a query is the same regardless of which module produced the
