@@ -1,3 +1,4 @@
 com.api.audit.config.MicrometerAuditMetricsAutoConfiguration
 com.api.audit.config.AuditMetricsAutoConfiguration
 com.api.audit.config.LoggingAutoConfiguration
+com.api.audit.config.AuditHealthAutoConfiguration
