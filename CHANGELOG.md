@@ -1,4 +1,7 @@
-### [Unreleased]
+### [5.6.0] - 2026-12-14
+
+**The library is no longer Spring-only.** A Micronaut adapter ships on the framework-neutral model, writing the
+same records the Spring adapter writes.
 
 - Added `api-audit-logging-micronaut`: an adapter built on the framework-neutral model, capturing inbound and
   outbound HTTP as the same record shape the Spring adapter writes — same fields, same enrichment, same value
