@@ -1,0 +1,16 @@
+dependencies {
+    // The framework-neutral model only: this adapter must not pull Spring onto a Micronaut application.
+    api project(':api-audit-logging-model')
+
+    implementation "io.micronaut:micronaut-http-server:${micronautVersion}"
+    implementation "io.micronaut:micronaut-http-client:${micronautVersion}"
+    implementation "io.micronaut:micronaut-context:${micronautVersion}"
+    implementation "io.micronaut.serde:micronaut-serde-jackson:${micronautSerdeVersion}"
+
+    // HttpRequest.GET(...) is netty-backed, so the unit tests need the netty transport. They do not start a
+    // server: the filters are called directly, which keeps the suite fast and container-free.
+    testImplementation "io.micronaut:micronaut-http-netty:${micronautVersion}"
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+}
+
+jar { enabled = true; archiveClassifier.set('') }

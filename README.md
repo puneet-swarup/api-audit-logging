@@ -848,6 +848,42 @@ audit:
         window: 1m
 ```
 
+## Micronaut
+
+`api-audit-logging-micronaut` brings the same record contract to a Micronaut application, built on the
+framework-neutral model rather than a reimplementation of it.
+
+```gradle
+implementation "io.github.puneet-swarup:api-audit-logging-micronaut"
+```
+
+```yaml
+audit:
+  logging:
+    enabled: true
+    service-name: orders
+    capture-bodies: false          # bodies are the expensive part; off by default
+    capture-headers: true
+    max-body-size: 8192
+    capture-outbound: true
+    excluded-paths: ["/health", "/health/**"]
+```
+
+| Bean | What it does |
+|---|---|
+| `AuditLogServerFilter` | captures inbound requests: method, path, status, duration, correlation id, trace id |
+| `AuditLogClientFilter` | captures outbound client calls and propagates `X-Correlation-Id` |
+| `AuditRecordFactory` | builds the same `AuditLogRecord` the Spring adapter writes, enriched and value-masked |
+| `InMemoryAuditLogStore` | the default store: bounded, searchable, and explicitly not a production store |
+
+Records are identical in shape to the Spring adapter's — same fields, same `actor`/`action`/`resource`/
+`outcome` enrichment, same value masking — so one SIEM mapping reads both.
+
+**What this adapter does not do, deliberately:** sampling, retention, the internal query endpoint, the hash
+chain and the database sinks. Those need a storage backend and a web surface that belong to the application;
+the adapter captures and hands records to whatever `AuditLogStore` bean the application provides. Replace the
+in-memory store by declaring your own.
+
 ## Trace Correlation
 
 Every record carries the distributed-tracing identifiers, so an audit search can pull every audited

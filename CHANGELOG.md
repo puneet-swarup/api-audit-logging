@@ -1,3 +1,12 @@
+### [Unreleased]
+
+- Added `api-audit-logging-micronaut`: an adapter built on the framework-neutral model, capturing inbound and
+  outbound HTTP as the same record shape the Spring adapter writes — same fields, same enrichment, same value
+  masking — so one SIEM mapping reads both. Ships a bounded in-memory store as the default and leaves sampling,
+  retention, the internal endpoint, the hash chain and the database sinks to the application
+- Moved the W3C `traceparent` parsing into the model (`TraceIds`), so both adapters accept and reject exactly
+  the same headers instead of each reimplementing the rules
+
 ### [5.5.0] - 2026-12-14
 
 **A structural release.** The framework-neutral part of the library is now its own module, and the BOM finally
