@@ -2,6 +2,10 @@ dependencies {
     // The framework-neutral model only: this adapter must not pull Spring onto a Micronaut application.
     api project(':api-audit-logging-model')
 
+    // Micronaut's platform owns netty and its own artifacts. Without it the Spring Boot BOM, which the root
+    // build applies to every module, pins netty to a version Micronaut cannot start on.
+    implementation platform("io.micronaut.platform:micronaut-platform:${micronautPlatformVersion}")
+
     implementation "io.micronaut:micronaut-http-server:${micronautVersion}"
     implementation "io.micronaut:micronaut-http-client:${micronautVersion}"
     implementation "io.micronaut:micronaut-context:${micronautVersion}"
