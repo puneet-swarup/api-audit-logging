@@ -12,9 +12,10 @@ import io.micronaut.http.HttpResponse;
 import io.micronaut.http.annotation.Controller;
 import io.micronaut.http.annotation.Get;
 import io.micronaut.http.client.HttpClient;
-import io.micronaut.http.client.annotation.Client;
+import io.micronaut.runtime.server.EmbeddedServer;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
+import java.net.URL;
 import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -36,9 +37,12 @@ class AuditLogIntegrationTest {
 
   @Inject InMemoryAuditLogStore store;
 
-  @Inject
-  @Client("/")
-  HttpClient client;
+  @Inject EmbeddedServer server;
+
+  /** Bound to the embedded server explicitly: a relative {@code @Client("/")} has no URL to resolve. */
+  private HttpClient client() {
+    return HttpClient.create(new URL("http://localhost:" + server.getPort()));
+  }
 
   private List<AuditLogRecord> recordsFor(String path) {
     return store.search(AuditLogQuery.builder().size(100).build()).getContent().stream()
@@ -49,7 +53,8 @@ class AuditLogIntegrationTest {
   @Test
   @DisplayName("GIVEN a real request WHEN it completes THEN an audit record is stored")
   void recordsARealRequest() {
-    HttpResponse<String> response = client.toBlocking().exchange("/orders/42", String.class);
+    HttpClient http = client();
+    HttpResponse<String> response = http.toBlocking().exchange("/orders/42", String.class);
 
     assertThat(response.getStatus().getCode()).isEqualTo(200);
     await()
@@ -69,8 +74,8 @@ class AuditLogIntegrationTest {
   @Test
   @DisplayName("GIVEN a request with a correlation header WHEN recorded THEN the id is carried")
   void carriesTheCorrelationId() {
-    client
-        .toBlocking()
+    HttpClient http = client();
+    http.toBlocking()
         .exchange(HttpRequest.GET("/orders/7").header("X-Correlation-Id", "corr-it"), String.class);
 
     await()
@@ -85,7 +90,8 @@ class AuditLogIntegrationTest {
   @Test
   @DisplayName("GIVEN an excluded path WHEN requested THEN nothing is recorded")
   void skipsExcludedPaths() {
-    client.toBlocking().exchange("/health", String.class);
+    HttpClient http = client();
+    http.toBlocking().exchange("/health", String.class);
 
     await()
         .atMost(Duration.ofSeconds(2))
