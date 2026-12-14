@@ -1,3 +1,13 @@
+### [Unreleased]
+
+- Added `MessageAudit`, which records the consumption of a message: type, topic, masked and truncated payload,
+  duration, and the failure when the listener throws. Deliberately two explicit calls rather than an aspect,
+  because a listener has no single entry point across brokers and a partial aspect would silently miss the
+  cases it did not anticipate
+- Added a wiring test for the Micronaut adapter: a real `ApplicationContext` is started and asked for its
+  beans, and the filters are invoked with real request objects. It does not start an HTTP server — the Spring
+  Boot BOM and the Micronaut platform disagree about netty, which is a build problem to solve separately
+
 ### [5.6.0] - 2026-12-14
 
 **The library is no longer Spring-only.** A Micronaut adapter ships on the framework-neutral model, writing the
