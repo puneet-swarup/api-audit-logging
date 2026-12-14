@@ -1,4 +1,6 @@
-### [Unreleased]
+### [5.7.0] - 2026-12-14
+
+**Message consumption is now auditable**, and the Micronaut adapter has a wiring test.
 
 - Added `MessageAudit`, which records the consumption of a message: type, topic, masked and truncated payload,
   duration, and the failure when the listener throws. Deliberately two explicit calls rather than an aspect,
