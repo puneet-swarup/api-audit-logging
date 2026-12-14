@@ -848,6 +848,33 @@ audit:
         window: 1m
 ```
 
+## Messaging
+
+HTTP capture works because every request passes one filter. A message has no single entry point — listeners are
+ordinary methods called by a container that varies by broker — so message capture is two explicit calls:
+
+```java
+@KafkaListener(topics = "orders")
+public void onOrder(String payload) {
+  MessageAudit audit = messageAudit.begin("orders", payload);
+  try {
+    handle(payload);
+    audit.success();
+  } catch (RuntimeException ex) {
+    audit.failure(ex);
+    throw ex;
+  }
+}
+```
+
+The record carries `type=MESSAGE_CONSUMED`, `action=CONSUME`, `resource=<topic>`, the payload masked and
+truncated, and the topic and message id as tags.
+
+**Why explicit rather than an aspect.** An `@KafkaListener` aspect would capture the common case and silently
+miss the rest — manually configured containers, batch listeners, `@JmsListener`, plain `MessageListener` beans.
+Two calls are honest about what is covered and work everywhere. A listener that calls neither leaves a gap
+rather than a wrong record, which is visible instead of misleading.
+
 ## Micronaut
 
 `api-audit-logging-micronaut` brings the same record contract to a Micronaut application, built on the
