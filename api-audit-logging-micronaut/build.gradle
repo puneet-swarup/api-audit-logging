@@ -10,6 +10,8 @@ dependencies {
     // The unit tests call the filters directly; the integration test starts a real embedded server, so the
     // netty transport and the test harness are needed here.
     testImplementation "io.micronaut:micronaut-http-netty:${micronautVersion}"
+    // The embedded server bean comes from the server-netty artifact; the transport alone has no EmbeddedServer.
+    testImplementation "io.micronaut:micronaut-http-server-netty:${micronautVersion}"
     testImplementation "io.micronaut.test:micronaut-test-junit5:${micronautTestVersion}"
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
 
