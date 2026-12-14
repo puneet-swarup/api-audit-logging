@@ -2,15 +2,26 @@ dependencies {
     // The framework-neutral model only: this adapter must not pull Spring onto a Micronaut application.
     api project(':api-audit-logging-model')
 
+    // Micronaut's platform owns netty and its own artifacts. Without it the Spring Boot BOM, which the root
+    // build applies to every module, pins netty to a version Micronaut cannot start on.
+    implementation platform("io.micronaut.platform:micronaut-platform:${micronautPlatformVersion}")
+
     implementation "io.micronaut:micronaut-http-server:${micronautVersion}"
     implementation "io.micronaut:micronaut-http-client:${micronautVersion}"
     implementation "io.micronaut:micronaut-context:${micronautVersion}"
     implementation "io.micronaut.serde:micronaut-serde-jackson:${micronautSerdeVersion}"
 
-    // HttpRequest.GET(...) is netty-backed, so the unit tests need the netty transport. They do not start a
-    // server: the filters are called directly, which keeps the suite fast and container-free.
+    // The unit tests call the filters directly; the integration test starts a real embedded server, so the
+    // netty transport and the test harness are needed here.
+    // HttpRequest.GET(...) is netty-backed, so the tests need the transport to build requests. They do not
+    // start a server: the filters are invoked directly and the context is started without an HTTP listener,
+    // which keeps the suite fast and avoids a netty version conflict between the two BOMs.
     testImplementation "io.micronaut:micronaut-http-netty:${micronautVersion}"
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+
+    // Micronaut builds its bean context at compile time, so the inject processor must run on test sources.
+    annotationProcessor "io.micronaut:micronaut-inject-java:${micronautVersion}"
+    testAnnotationProcessor "io.micronaut:micronaut-inject-java:${micronautVersion}"
 }
 
 jar { enabled = true; archiveClassifier.set('') }

@@ -5,7 +5,6 @@ import com.api.audit.query.AuditLogPage;
 import com.api.audit.query.AuditLogQuery;
 import com.api.audit.spi.AuditLogSearchStore;
 import com.api.audit.spi.AuditLogStore;
-import io.micronaut.context.annotation.Requires;
 import jakarta.inject.Singleton;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -20,10 +19,14 @@ import java.util.List;
  * not a production store: the bound is deliberate, so a forgotten configuration cannot become an unbounded
  * memory leak.
  *
+ * <p><b>Replacing it:</b> declare your own {@link AuditLogStore} bean annotated
+ * {@code @Replaces(InMemoryAuditLogStore.class)}. It is not conditional on its own type — a
+ * {@code @Requires(missingBeans = AuditLogStore.class)} here would be self-referential and Micronaut would
+ * skip the bean entirely.
+ *
  * @author Puneet Swarup
  */
 @Singleton
-@Requires(missingBeans = AuditLogStore.class)
 public class InMemoryAuditLogStore implements AuditLogStore, AuditLogSearchStore {
 
   private static final int DEFAULT_CAPACITY = 10_000;
