@@ -41,7 +41,11 @@ class AuditLogIntegrationTest {
 
   /** Bound to the embedded server explicitly: a relative {@code @Client("/")} has no URL to resolve. */
   private HttpClient client() {
-    return HttpClient.create(new URL("http://localhost:" + server.getPort()));
+    try {
+      return HttpClient.create(new URL("http://localhost:" + server.getPort()));
+    } catch (java.net.MalformedURLException ex) {
+      throw new IllegalStateException("cannot build the test client URL", ex);
+    }
   }
 
   private List<AuditLogRecord> recordsFor(String path) {
