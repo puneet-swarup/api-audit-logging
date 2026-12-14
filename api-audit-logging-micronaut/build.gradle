@@ -13,10 +13,10 @@ dependencies {
 
     // The unit tests call the filters directly; the integration test starts a real embedded server, so the
     // netty transport and the test harness are needed here.
+    // HttpRequest.GET(...) is netty-backed, so the tests need the transport to build requests. They do not
+    // start a server: the filters are invoked directly and the context is started without an HTTP listener,
+    // which keeps the suite fast and avoids a netty version conflict between the two BOMs.
     testImplementation "io.micronaut:micronaut-http-netty:${micronautVersion}"
-    // The embedded server bean comes from the server-netty artifact; the transport alone has no EmbeddedServer.
-    testImplementation "io.micronaut:micronaut-http-server-netty:${micronautVersion}"
-    testImplementation "io.micronaut.test:micronaut-test-junit5:${micronautTestVersion}"
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
 
     // Micronaut builds its bean context at compile time, so the inject processor must run on test sources.
