@@ -40,6 +40,9 @@ jobs:
           exit 1
         fi
 
+    - name: Check the Markdown structure
+      run: python3 scripts/check-docs.py
+
     - name: Check the BOM covers every published module
       run: |
         # A published module missing from the BOM breaks consumers who import the platform and omit a
