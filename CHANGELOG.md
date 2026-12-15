@@ -1,3 +1,12 @@
+### [Unreleased]
+
+- Added `docs/known-limitations.md`: every known gap with what it is, why it exists and what would close it —
+  the missing HTTP-level test for the Micronaut adapter and its netty cause, the absence of erasure and
+  multi-tenancy, per-instance rate limiting, the limits of pattern-based masking, the deliberately incomplete
+  Micronaut adapter, explicit message capture, the single-role endpoint, checkpoint custody, the two sinks
+  tested against fakes, and the two modules at the coverage floor. These reasons were previously only in pull
+  request descriptions, which a reader of the library never sees
+
 ### [5.7.0] - 2026-12-14
 
 **Message consumption is now auditable**, and the Micronaut adapter has a wiring test.
