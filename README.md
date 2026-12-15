@@ -74,6 +74,7 @@ For finer control, depend on only the modules you need:
 
 | Module | Purpose |
 |---|---|
+
 | `api-audit-logging-model` | Record model, hash chain, masking, CloudEvents, checkpoints, framework-neutral SPI — no Spring |
 | `api-audit-logging-core` | Annotation, servlet filter, listener, internal endpoint, Spring wiring — depends on the model |
 | `api-audit-logging-autoconfigure` | Common Spring Boot auto-configuration |
@@ -88,6 +89,11 @@ For finer control, depend on only the modules you need:
 | `api-audit-logging-test` | Test slice and assertions for host applications |
 | `api-audit-logging-webflux` | Reactive inbound capture (`WebFilter`) for WebFlux apps |
 | `api-audit-logging-security` | Spring Security authentication, authorization-denial and logout events as audit records |
+
+> **Known limitations are documented.** What the library does not do — erasure, multi-tenancy, cluster-wide rate
+> limiting, an HTTP-level test for the Micronaut adapter — is listed with the reason and what would close it in
+> [docs/known-limitations.md](docs/known-limitations.md). If a gap is not there, it is a bug.
+
 
 When storage modules are used directly, select the storage explicitly with
 `audit.logging.storage.type`. Direct storage modules do not silently become active just because they
